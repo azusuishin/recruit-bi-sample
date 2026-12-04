@@ -120,7 +120,8 @@ if (args.deviation) {
   }
 }
 const deviationOf = (school: string, faculty: string) => {
-  const s = norm(school).replace(/大学院$/, '大学');
+  // 「〇〇大学大学院」は「〇〇大学」として探す
+  const s = norm(school).replace(/大学大学院$/, '大学');
   const f = norm(faculty).replace(/(学部|研究科)$/, '');
   return devMap.get(`${s}|${f}`) ?? devMap.get(`${s}|`) ?? null;
 };
