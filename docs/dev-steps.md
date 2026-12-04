@@ -20,11 +20,18 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 #    （Firebaseコンソール。新規登録は管理画面からのみ行う運用にする）
 npx firebase use --add <PROJECT_ID>
 
-# 3) APIをCloud Runに公開（東京リージョン）
-gcloud run deploy recruit-bi-api --source api --region asia-northeast1 --allow-unauthenticated
+# 3) 実データ置き場（Cloud Storage）を作り、取り込み済みのファイルを置く（GitHubには入れない）
+gcloud storage buckets create gs://<PROJECT_ID>-bi-private --location asia-northeast1 --uniform-bucket-level-access
+gcloud storage cp api/data/private/*.json gs://<PROJECT_ID>-bi-private/
+
+# 4) APIをCloud Runに公開（東京リージョン）。実データ置き場を読み取り専用でつなぐ
+gcloud run deploy recruit-bi-api --source api --region asia-northeast1 --allow-unauthenticated \
+  --add-volume name=private,type=cloud-storage,bucket=<PROJECT_ID>-bi-private,readonly=true \
+  --add-volume-mount volume=private,mount-path=/mnt/private \
+  --set-env-vars PRIVATE_DATA_DIR=/mnt/private
 #    ※ 未ログインの要求はAPIが401で断る。ログイン確認はAPIの中で行う
 
-# 4) 画面をビルドしてFirebase Hostingに公開（/api はCloud Runへ転送される）
+# 5) 画面をビルドしてFirebase Hostingに公開（/api はCloud Runへ転送される）
 cp web/.env.example web/.env   # Firebaseコンソールの値を記入
 npm run build --workspace web
 npx firebase deploy --only hosting
