@@ -8,6 +8,6 @@
   "vars": { "FIREBASE_PROJECT_ID": "azu-recruit-bi" },
   // 実データ（氏名なしの取り込み済みファイル）の置き場。GitHubには入れない。
   // 作成：npx wrangler kv namespace create PRIVATE → 表示されたIDをここに書く
-  "kv_namespaces": [{ "binding": "PRIVATE", "id": "REPLACE_WITH_KV_ID" }],
+  "kv_namespaces": [{ "binding": "PRIVATE", "id": "2846d0e96e3d4d2fa21c1bfaa02fcd5e" }],
   "observability": { "enabled": true }
 }
