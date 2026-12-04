@@ -76,11 +76,6 @@ export default function Dashboard() {
 
   return (
     <div className="page">
-      <div className="watermark" aria-hidden="true">
-        {Array.from({ length: 12 }, (_, i) => (
-          <span key={i}>{me.email}</span>
-        ))}
-      </div>
 
       <header className="topbar">
         <div className="wrap topbar-in">

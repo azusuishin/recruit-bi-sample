@@ -12,7 +12,9 @@
         "progress",
         "entryTrend",
         "segments",
-        "detail"
+        "detail",
+        "jobTypes",
+        "studentBands"
       ],
       "canSeeCost": false
     },
@@ -27,7 +29,10 @@
         "progress",
         "entryTrend",
         "segments",
-        "detail"
+        "detail",
+        "jobTypes",
+        "studentBands",
+        "interviewers"
       ],
       "canSeeCost": true
     },
@@ -42,7 +47,10 @@
         "progress",
         "entryTrend",
         "segments",
-        "detail"
+        "detail",
+        "jobTypes",
+        "studentBands",
+        "interviewers"
       ],
       "canSeeCost": true,
       "allClients": true
@@ -56,5 +64,6 @@
   "internalDomains": [
     "azu-rite.co.jp"
   ],
-  "_internalDomains": "この会社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う"
+  "_internalDomains": "この会社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う",
+  "_面接官": "面接官別分析（評価者の名前が出る）は、顧客の上長以上と自社担当だけが見られる"
 }

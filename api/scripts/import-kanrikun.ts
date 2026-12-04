@@ -6,7 +6,9 @@
  *
  * 使い方:
  *   npm run import:kanrikun --workspace api -- --csv <候補者一覧.csv> --client genetec-28 \
- *     [--deviation <偏差値マスタ_出力結果.csv>] [--as-of 2026-12-04]
+ *     [--deviation <偏差値マスタ_出力結果.csv>] [--targets <職種別目標.csv>] [--past-accept <過去承諾学校.csv>]
+ *     [--class-rules <初回エントリー分類.csv>] [--univ-overrides <大学群の追加・修正.csv>] [--as-of 2026-12-04]
+ *   各CSVは「【28卒_株式会社ゼネテック】採用BI 入力シート」の同じ名前のタブ
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -90,6 +92,8 @@ const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '');
 // 読み込む列（ここに無い列は捨てる）
 const C = {
   status: col('現在の選考段階'),
+  selectionState: col('選考状態', '選考状況'),
+  jobType: col('希望職種（人事のみ記載）', '1次希望職種'),
   school: col('学校名'),
   faculty: col('学部名'),
   gender: col('性別'),
@@ -126,10 +130,47 @@ const deviationOf = (school: string, faculty: string) => {
   return devMap.get(`${s}|${f}`) ?? devMap.get(`${s}|`) ?? null;
 };
 
+// 大学群（共通の対応表）。表に無い大学は、大学の種別（大学エリアリスト）で「その他国公立」「その他私立」に分ける
+const univGroups = JSON.parse(readFileSync(path.resolve(process.cwd(), 'config/masters/univ-groups.json'), 'utf8')).map as Record<string, string>;
+const univTypes = JSON.parse(readFileSync(path.resolve(process.cwd(), 'config/masters/univ-types.json'), 'utf8')).map as Record<string, string>;
+const groupOf = (school: string) => {
+  const s = norm(school).replace(/大学大学院$/, '大学');
+  if (!s) return '';
+  if (univGroups[s]) return univGroups[s];
+  const t = univTypes[s] ?? '';
+  return t === '国公立' ? 'その他国公立' : 'その他私立';
+};
+
+/** 2列のCSV（キー, 値）を読む。入力用スプレッドシートの各タブをCSVで書き出したもの */
+function readPairs(file?: string): [string, string][] {
+  if (!file) return [];
+  return parseCsv(readText(file))
+    .slice(1)
+    .map((r) => [norm(r[0] ?? ''), (r[1] ?? '').trim()] as [string, string])
+    .filter(([k, v]) => k && v && !k.startsWith('（記入例）'));
+}
+// 入力用スプレッドシート：初回エントリー分類（紹介会社名または経路 → 分類）と、大学群の追加・修正
+const classRules = readPairs(args['class-rules']);
+for (const [school, group] of readPairs(args['univ-overrides'])) univGroups[school] = group;
+// 過去承諾学校（学校名, 年度）→ 学校ごとに「2024,2026」のような形にまとめる
+const pastAcceptMap = new Map<string, string[]>();
+for (const [school, year] of readPairs(args['past-accept'])) {
+  pastAcceptMap.set(school, [...new Set([...(pastAcceptMap.get(school) ?? []), year])].sort());
+}
+// 職種ごとの目標数（職種, 目標数）
+const targets = Object.fromEntries(readPairs(args.targets).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
+
 // 初回エントリー分類（計算式ファイルのルール）
 const formula = JSON.parse(readFileSync(path.resolve(process.cwd(), `config/formulas/${clientId}.json`), 'utf8'));
 type Rule = { class: string; referrerContains?: string[]; referrerNotEmpty?: boolean; routeIn?: string[] };
 function classify(referrer: string, route: string): string {
+  // 入力用スプレッドシートの表を先に見る（紹介会社名 → 経路の順）
+  const ref = norm(referrer.split(/[（(]/)[0]);
+  for (const key of [ref, norm(route)]) {
+    if (!key) continue;
+    const hit = classRules.find(([k]) => k === key) ?? classRules.find(([k]) => key.includes(k) || k.includes(key));
+    if (hit) return hit[1];
+  }
   for (const r of formula.firstEntryClass.rules as Rule[]) {
     if (r.referrerContains && r.referrerContains.some((k) => referrer.includes(k))) return r.class;
     if (r.referrerNotEmpty && referrer) return r.class;
@@ -149,6 +190,15 @@ for (const r of body) {
   if (!entryDate) continue; // エントリー日が無い行は数えない
   const school = get(r, C.school);
   const faculty = get(r, C.faculty);
+  // 1次面接官：合否を付けた評価者（無ければ予約の評価者）
+  const interviewer1 = ['1次面接合格', '1次面接不合格', '1次面接不参加', '1次面接予約']
+    .map((m) => get(r, col(`${m}・評価者`)))
+    .find((v) => v);
+  // 初回エントリー経路：紹介会社経由なら紹介会社名（担当者名の括弧書きは外す）、それ以外はエントリー経路
+  const referrer = get(r, C.referrer).split(/[（(]/)[0].trim();
+  const route = referrer || get(r, C.route);
+  const hiramekiReached = Object.keys(milestones).some((m) => m.startsWith('ひらめきテスト'));
+  const schoolKey = norm(school).replace(/大学大学院$/, '大学');
   candidates.push({
     id: '',
     entryDate,
@@ -157,13 +207,16 @@ for (const r of body) {
     gender: get(r, C.gender),
     pref: get(r, C.pref),
     bunri: get(r, C.bunri),
-    univGroup: get(r, C.univGroup),
+    univGroup: get(r, C.univGroup) || groupOf(school),
     deviation: deviationOf(school, faculty),
     firstEntryClass: classify(get(r, C.referrer), get(r, C.route)),
-    firstEntryRoute: get(r, C.route),
+    firstEntryRoute: route,
     status: get(r, C.status),
-    hirameki: get(r, C.hirameki),
-    pastAccept: get(r, C.pastAccept) || 'なし',
+    selectionState: get(r, C.selectionState) || '選考中',
+    hirameki: get(r, C.hirameki) || (hiramekiReached ? 'あり' : 'なし'),
+    pastAccept: get(r, C.pastAccept) || pastAcceptMap.get(schoolKey)?.join(',') || 'なし',
+    interviewer1: interviewer1 || undefined,
+    jobType: get(r, C.jobType) || undefined,
     milestones,
   });
 }
@@ -173,7 +226,7 @@ candidates.forEach((c, i) => (c.id = `C${String(i + 1).padStart(5, '0')}`));
 const asOf = args['as-of'] || new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const outDir = path.resolve(process.cwd(), 'data/private');
 mkdirSync(outDir, { recursive: true });
-writeFileSync(path.join(outDir, `${clientId}.json`), JSON.stringify({ asOf, sampleData: false, candidates }) + '\n');
+writeFileSync(path.join(outDir, `${clientId}.json`), JSON.stringify({ asOf, sampleData: false, targets, candidates }) + '\n');
 
 // clients.json（実データ用）。サンプルの一覧を元に、この会社だけ実データ扱いにする
 const clientsFile = path.join(outDir, 'clients.json');

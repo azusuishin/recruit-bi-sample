@@ -1,0 +1,161 @@
+import type { ReactNode } from 'react';
+import CountUp from '../CountUp';
+import type { CountRow, Funnel, Group } from './types';
+
+export const ym = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5))}月`;
+export const md = (d: string) => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日`;
+export const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(v >= 99.95 || v === 0 ? 0 : 1)}%`);
+export const num = (n: number) => n.toLocaleString('ja-JP');
+
+/** 赤い見出し帯つきの区画（元のBIと同じ見出しの形） */
+export function Section(p: { title: string; tone?: 'red' | 'navy' | 'teal'; note?: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="sec">
+      <div className="sec-head">
+        <h2 className={`chip ${p.tone ?? 'red'}`}>{p.title}</h2>
+        {p.note && <span className="sec-note">{p.note}</span>}
+        {p.aside && <span className="sec-aside">{p.aside}</span>}
+      </div>
+      {p.children}
+    </section>
+  );
+}
+
+export function Hidden({ n, height }: { n?: number; height: number }) {
+  return (
+    <div className="hidden-note" style={{ minHeight: height }}>
+      対象が{n ?? 5}人未満のため、数字を表示していません。条件を広げてください。
+    </div>
+  );
+}
+
+export function Skeleton({ height }: { height: number }) {
+  return <div className="skeleton" style={{ height }} aria-label="読み込み中" />;
+}
+
+/** 進捗の帯：段階ごとの人数（下に1つ前からの通過率）と、その段階の下に待ち人数。高さは固定して、読み込みで位置がずれないようにする */
+export function FunnelStrip({ data, target, achievement, from }: { data: Funnel; target?: number | null; achievement?: number | null; from?: string }) {
+  const start = from ? Math.max(0, data.stages.findIndex((s) => s.key === from)) : 0;
+  const stages = data.stages.slice(start);
+  const withTarget = target !== undefined;
+  const cols = `repeat(${stages.length}, minmax(62px, 1fr))${withTarget ? ' 92px' : ''}`;
+  return (
+    <div className="strip-scroll">
+      <div className="strip" style={{ gridTemplateColumns: cols }}>
+        {stages.map((s, i) => (
+          <div key={s.key} className="stage" style={{ gridColumn: i + 1 }}>
+            <div className="stage-label">{s.label}</div>
+            <div className="stage-num">
+              <CountUp value={s.count} />
+            </div>
+            <div className="stage-rate">{i === 0 && start === 0 ? '' : pct(s.rateFromPrev)}</div>
+          </div>
+        ))}
+        {data.waiting.map((w) => {
+          const col = stages.findIndex((s) => s.key === w.column);
+          if (col < 0) return null;
+          return (
+            <div key={w.key} className={`wait ${w.kind}`} style={{ gridColumn: col + 1 }}>
+              <div className="wait-label">{w.label}</div>
+              <div className="wait-num">{num(w.count)}</div>
+            </div>
+          );
+        })}
+        {withTarget && (
+          <>
+            <div className="goal" style={{ gridColumn: stages.length + 1, gridRow: 1 }}>
+              <div className="stage-label">目標数</div>
+              <div className="goal-num">{target ?? '未設定'}</div>
+            </div>
+            <div className="goal" style={{ gridColumn: stages.length + 1, gridRow: 2 }}>
+              <div className="stage-label">達成率</div>
+              <div className={`goal-rate${achievement !== null && achievement !== undefined && achievement < 100 ? ' low' : ''}`}>{pct(achievement)}</div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** グループ（職種・偏差値帯）ごとの進捗を縦に並べる */
+export function GroupStrips({ groups, withTarget, tone }: { groups: Group[]; withTarget?: boolean; tone?: (i: number) => 'red' | 'navy' | 'teal' }) {
+  return (
+    <>
+      {groups.map((g, i) => (
+        <Section key={g.name} title={g.name} tone={tone ? tone(i) : i === 0 ? 'red' : 'navy'}>
+          {g.suppressed ? (
+            <Hidden height={150} />
+          ) : (
+            <FunnelStrip data={g} target={withTarget ? (g.target ?? null) : undefined} achievement={g.achievement} />
+          )}
+        </Section>
+      ))}
+    </>
+  );
+}
+
+export function heat(v: number, max: number, hue: 'navy' | 'teal' | 'violet') {
+  const a = max > 0 ? 0.06 + (v / max) * 0.7 : 0.06;
+  const rgb = hue === 'navy' ? '31,95,214' : hue === 'teal' ? '20,163,184' : '142,63,184';
+  return { background: `rgba(${rgb},${a.toFixed(2)})`, color: a > 0.48 ? '#fff' : '#1B2433' };
+}
+
+/** 月や面接官ごとの人数・通過率の表 */
+export function CountTable(p: {
+  head: string;
+  stages: { key: string; label: string }[];
+  rows: CountRow[];
+  total?: CountRow;
+  kind: 'counts' | 'rates';
+  name?: (s: string) => string;
+}) {
+  const rows = p.total ? [...p.rows, p.total] : p.rows;
+  const name = p.name ?? ((s: string) => s);
+  return (
+    <div className="tbl-wrap">
+      <table className="dt">
+        <colgroup>
+          <col className="c-name" />
+          {p.stages.map((s, i) => (p.kind === 'rates' && i === 0 ? null : <col key={s.key} />))}
+        </colgroup>
+        <thead>
+          <tr>
+            <th>{p.head}</th>
+            {p.stages.map((s, i) =>
+              p.kind === 'rates' && i === 0 ? null : (
+                <th key={s.key} className="num">
+                  {p.kind === 'rates' ? `Δ${s.label}率` : s.label}
+                </th>
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.name} className={r === p.total ? 'total' : ''}>
+              <th scope="row">{r === p.total ? r.name : name(r.name)}</th>
+              {r.suppressed ? (
+                <td colSpan={p.stages.length} className="muted small">
+                  少人数のため非表示
+                </td>
+              ) : (
+                r.counts.map((c, i) =>
+                  p.kind === 'counts' ? (
+                    <td key={i} className="num">
+                      {num(c)}
+                    </td>
+                  ) : i === 0 ? null : (
+                    <td key={i} className={`num${r.rates[i] !== null && r.rates[i]! < 50 ? ' low' : ''}`}>
+                      {pct(r.rates[i])}
+                    </td>
+                  ),
+                )
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

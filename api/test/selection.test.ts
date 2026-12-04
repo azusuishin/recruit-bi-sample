@@ -96,3 +96,23 @@ test('サンプルデータに氏名・生年月日などの列が無い', () =>
   const keys = new Set(p.data.candidates.flatMap((c) => Object.keys(c)));
   for (const k of ['姓', '名', 'name', '生年月日', 'email', 'phone']) assert.ok(!keys.has(k), k);
 });
+
+test('面接官別（評価者の名前が出る）は、顧客の採用担当には見せない', () =>
+  withServer(async (get) => {
+    viewers['g-staff'] = { uid: '9', email: 'staff@genetec.test', role: 'staff', clientId: 'genetec-28' };
+    assert.equal((await get('/api/metrics/interviewers', 'g-staff')).status, 403);
+    assert.equal((await get('/api/metrics/interviewers', 'g-manager')).status, 200);
+  }));
+
+test('職種別：達成率は 入社予定 ÷ 目標数、学生別：帯の合計は偏差値ありの人数と一致', () =>
+  withServer(async (get) => {
+    const j = (await get('/api/metrics/jobTypes', 'g-manager')).body;
+    for (const g of j.groups) {
+      if (g.suppressed || !g.target) continue;
+      const joining = g.stages.find((s: any) => s.key === 'joining').count;
+      assert.equal(g.achievement, Math.round((joining / g.target) * 1000) / 10);
+    }
+    const s = (await get('/api/metrics/studentBands', 'g-manager')).body;
+    const sum = s.groups.reduce((n: number, g: any) => n + (g.suppressed ? 0 : g.total), 0);
+    assert.equal(sum + s.noDeviation, s.overall.total);
+  }));

@@ -5,21 +5,35 @@ export interface Options {
   formulaStatus: string;
   dims: { key: string; label: string; values: { value: string; count: number | null }[] }[];
   deviation: { min: number; max: number };
+  entryRange: { from: string; to: string };
 }
 
-interface Suppressed {
+export interface Suppressed {
   suppressed: true;
-  minCellSize: number;
+  minCellSize?: number;
 }
 
-export type Progress =
-  | Suppressed
-  | {
-      suppressed: false;
-      total: number;
-      stages: { key: string; label: string; count: number; rateFromPrev: number | null }[];
-      waiting: { key: string; label: string; kind: 'before' | 'info'; count: number }[];
-    };
+export interface Stage {
+  key: string;
+  label: string;
+  count: number;
+  rateFromPrev: number | null;
+}
+export interface Waiting {
+  key: string;
+  label: string;
+  kind: 'before' | 'info';
+  column: string;
+  count: number;
+}
+export interface Funnel {
+  suppressed: false;
+  total: number;
+  stages: Stage[];
+  waiting: Waiting[];
+}
+
+export type Progress = Suppressed | Funnel;
 
 export type EntryTrend =
   | Suppressed
@@ -33,12 +47,25 @@ export type EntryTrend =
     };
 
 export type SegRow = { name: string; suppressed: true } | { name: string; suppressed: false; counts: Record<string, number>; acceptRate: number | null };
-export type Segments =
-  | Suppressed
-  | { suppressed: false; columns: { key: string; label: string }[]; byMonth: SegRow[]; byClass: SegRow[] };
+export type Segments = Suppressed | { suppressed: false; columns: { key: string; label: string }[]; byMonth: SegRow[]; byClass: SegRow[] };
 
-type DetailRow = { name: string; suppressed: true } | { name: string; suppressed: false; counts: number[]; rates: (number | null)[] };
-export type Detail = Suppressed | { suppressed: false; stages: { key: string; label: string }[]; rows: DetailRow[]; total: DetailRow };
+export type CountRow = { name: string; suppressed: true } | { name: string; suppressed: false; counts: number[]; rates: (number | null)[] };
+export type Detail = Suppressed | { suppressed: false; stages: { key: string; label: string }[]; rows: CountRow[]; total: CountRow };
+
+export type InterviewerRow =
+  | { name: string; suppressed: true }
+  | {
+      name: string;
+      suppressed: false;
+      counts: number[];
+      rates: (number | null)[];
+      fromPass: { second2Passed: number | null; finalPassed: number | null; accepted: number | null; joining: number | null };
+    };
+export type Interviewers = { suppressed: false; stages: { key: string; label: string }[]; rows: InterviewerRow[]; total: InterviewerRow; unassigned: number };
+
+export type Group = ({ name: string; suppressed: true } | ({ name: string } & Funnel)) & { target?: number | null; achievement?: number | null };
+export type JobTypes = Suppressed | { suppressed: false; overall: Group; groups: Group[]; noJobType: number };
+export type StudentBands = Suppressed | { suppressed: false; overall: Group; groups: Group[]; noDeviation: number };
 
 export interface FilterState {
   values: Record<string, string[]>;

@@ -2,50 +2,319 @@
   "_説明": "ゼネテック様 28卒の計算式（提案段階・顧客と合意前）。かんりくんの『〇〇・到達日』の列を『到達点』として扱い、段階ごとに『どの到達点に着いたら数えるか』を決める。後ろの段階に着いた人は、前の段階も通ったものとして数える。",
   "status": "提案（合意前）",
   "stages": [
-    { "key": "entry", "label": "エントリー", "reachedBy": ["エントリー"] },
-    { "key": "seminarBooked", "label": "説明会-予約", "reachedBy": ["説明会予約"] },
-    { "key": "seminarAttended", "label": "説明会-参加", "reachedBy": ["選考希望", "選考非希望", "アンケート未回答"] },
-    { "key": "surveyAnswered", "label": "アンケート-回答", "reachedBy": ["選考希望", "選考非希望"] },
-    { "key": "surveyWish", "label": "アンケート-希望", "reachedBy": ["選考希望"] },
-    { "key": "first1Booked", "label": "1次-予約", "reachedBy": ["1次面接予約"] },
-    { "key": "first1Attended", "label": "1次-参加", "reachedBy": ["1次面接合格", "1次面接不合格"] },
-    { "key": "first1Passed", "label": "1次-合格", "reachedBy": ["1次面接合格"] },
-    { "key": "second2Booked", "label": "2次-予約", "reachedBy": ["2次面接予約"] },
-    { "key": "second2Attended", "label": "2次-参加", "reachedBy": ["2次面接合格", "2次面接不合格"] },
-    { "key": "second2Passed", "label": "2次-合格", "reachedBy": ["2次面接合格"] },
-    { "key": "finalBooked", "label": "最終-予約", "reachedBy": ["オンライン最終面接予約", "対面最終面接予約"] },
-    { "key": "finalAttended", "label": "最終-参加", "reachedBy": ["最終面接合格", "最終面接不合格"] },
-    { "key": "finalPassed", "label": "最終-合格", "reachedBy": ["最終面接合格", "内定"] },
-    { "key": "accepted", "label": "内定承諾", "reachedBy": ["内定承諾"] },
-    { "key": "joining", "label": "入社予定", "reachedBy": ["入社予定"] }
+    {
+      "key": "entry",
+      "label": "エントリー",
+      "reachedBy": [
+        "エントリー"
+      ]
+    },
+    {
+      "key": "seminarBooked",
+      "label": "説明会-予約",
+      "reachedBy": [
+        "説明会予約"
+      ]
+    },
+    {
+      "key": "seminarAttended",
+      "label": "説明会-参加",
+      "reachedBy": [
+        "選考希望",
+        "選考非希望",
+        "アンケート未回答"
+      ]
+    },
+    {
+      "key": "surveyAnswered",
+      "label": "アンケート-回答",
+      "reachedBy": [
+        "選考希望",
+        "選考非希望"
+      ]
+    },
+    {
+      "key": "surveyWish",
+      "label": "アンケート-希望",
+      "reachedBy": [
+        "選考希望"
+      ]
+    },
+    {
+      "key": "first1Booked",
+      "label": "1次-予約",
+      "reachedBy": [
+        "1次面接予約"
+      ]
+    },
+    {
+      "key": "first1Attended",
+      "label": "1次-参加",
+      "reachedBy": [
+        "1次面接合格",
+        "1次面接不合格"
+      ]
+    },
+    {
+      "key": "first1Passed",
+      "label": "1次-合格",
+      "reachedBy": [
+        "1次面接合格"
+      ]
+    },
+    {
+      "key": "second2Booked",
+      "label": "2次-予約",
+      "reachedBy": [
+        "2次面接予約"
+      ]
+    },
+    {
+      "key": "second2Attended",
+      "label": "2次-参加",
+      "reachedBy": [
+        "2次面接合格",
+        "2次面接不合格"
+      ]
+    },
+    {
+      "key": "second2Passed",
+      "label": "2次-合格",
+      "reachedBy": [
+        "2次面接合格"
+      ]
+    },
+    {
+      "key": "finalBooked",
+      "label": "最終-予約",
+      "reachedBy": [
+        "オンライン最終面接予約",
+        "対面最終面接予約"
+      ]
+    },
+    {
+      "key": "finalAttended",
+      "label": "最終-参加",
+      "reachedBy": [
+        "最終面接合格",
+        "最終面接不合格"
+      ]
+    },
+    {
+      "key": "finalPassed",
+      "label": "最終-合格",
+      "reachedBy": [
+        "最終面接合格",
+        "内定"
+      ]
+    },
+    {
+      "key": "accepted",
+      "label": "内定承諾",
+      "reachedBy": [
+        "内定承諾"
+      ]
+    },
+    {
+      "key": "joining",
+      "label": "入社予定",
+      "reachedBy": [
+        "入社予定"
+      ]
+    }
   ],
   "_注記_後段": "『不合格』『不参加』『辞退』は後ろの段階に進んだ扱いにしない（その段階で止まった人として数える）。",
-  "stopMilestones": ["選考非希望", "説明会不参加", "1次面接不合格", "1次面接不参加", "2次面接不合格", "2次面接不参加", "最終面接不合格", "最終面接不参加"],
+  "stopMilestones": [
+    "選考非希望",
+    "説明会不参加",
+    "1次面接不合格",
+    "1次面接不参加",
+    "2次面接不合格",
+    "2次面接不参加",
+    "最終面接不合格",
+    "最終面接不参加"
+  ],
   "waiting": [
-    { "key": "seminarBeforeAttend", "label": "説明会-参加前", "kind": "before", "after": "seminarBooked", "notYet": "seminarAttended", "stoppedBy": ["説明会不参加"] },
-    { "key": "first1BeforeBook", "label": "1次-予約前", "kind": "info", "after": "surveyWish", "notYet": "first1Booked", "stoppedBy": ["1次面接不参加"] },
-    { "key": "first1BeforeAttend", "label": "1次-参加前", "kind": "before", "after": "first1Booked", "notYet": "first1Attended", "stoppedBy": ["1次面接不参加"] },
-    { "key": "second2BeforeBook", "label": "2次-予約前", "kind": "info", "after": "first1Passed", "notYet": "second2Booked", "stoppedBy": [] },
-    { "key": "second2BeforeAttend", "label": "2次-参加前", "kind": "before", "after": "second2Booked", "notYet": "second2Attended", "stoppedBy": ["2次面接不参加"] },
-    { "key": "finalBeforeBook", "label": "最終-予約前", "kind": "info", "after": "second2Passed", "notYet": "finalBooked", "stoppedBy": [] },
-    { "key": "finalBeforeAttend", "label": "最終-参加前", "kind": "before", "after": "finalBooked", "notYet": "finalAttended", "stoppedBy": ["最終面接不参加"] },
-    { "key": "acceptBefore", "label": "内定承諾前", "kind": "info", "after": "finalPassed", "notYet": "accepted", "stoppedBy": [] }
+    {
+      "key": "seminarBeforeAttend",
+      "label": "説明会-参加前",
+      "kind": "before",
+      "column": "seminarAttended",
+      "statuses": [
+        "説明会予約"
+      ]
+    },
+    {
+      "key": "first1BeforeBook",
+      "label": "1次-予約前",
+      "kind": "info",
+      "column": "first1Booked",
+      "statuses": [
+        "選考希望",
+        "1次面接案内",
+        "1次面接未予約",
+        "ひらめきテスト未受検",
+        "ひらめきテスト合格"
+      ]
+    },
+    {
+      "key": "first1BeforeAttend",
+      "label": "1次-参加前",
+      "kind": "before",
+      "column": "first1Attended",
+      "statuses": [
+        "1次面接予約"
+      ]
+    },
+    {
+      "key": "second2BeforeBook",
+      "label": "2次-予約前",
+      "kind": "info",
+      "column": "second2Booked",
+      "statuses": [
+        "1次面接合格",
+        "2次面接未予約"
+      ]
+    },
+    {
+      "key": "second2BeforeAttend",
+      "label": "2次-参加前",
+      "kind": "before",
+      "column": "second2Attended",
+      "statuses": [
+        "2次面接予約"
+      ]
+    },
+    {
+      "key": "finalBeforeBook",
+      "label": "最終-予約前",
+      "kind": "info",
+      "column": "finalBooked",
+      "statuses": [
+        "2次面接合格",
+        "最終面接未予約"
+      ]
+    },
+    {
+      "key": "finalBeforeAttend",
+      "label": "最終-参加前",
+      "kind": "before",
+      "column": "finalAttended",
+      "statuses": [
+        "オンライン最終面接予約",
+        "対面最終面接予約"
+      ]
+    },
+    {
+      "key": "acceptBefore",
+      "label": "内定承諾前",
+      "kind": "info",
+      "column": "accepted",
+      "statuses": [
+        "最終面接合格",
+        "上程中",
+        "内定"
+      ]
+    }
   ],
   "deviationBands": [
-    { "label": "60以上", "min": 60 },
-    { "label": "52〜60", "min": 52, "below": 60 },
-    { "label": "46〜52", "min": 46, "below": 52 },
-    { "label": "46未満", "below": 46 },
-    { "label": "偏差値なし", "missing": true }
+    {
+      "label": "60以上",
+      "min": 60
+    },
+    {
+      "label": "52〜60",
+      "min": 52,
+      "below": 60
+    },
+    {
+      "label": "46〜52",
+      "min": 46,
+      "below": 52
+    },
+    {
+      "label": "46未満",
+      "below": 46
+    },
+    {
+      "label": "偏差値なし",
+      "missing": true
+    }
   ],
   "_偏差値の決め方": "偏差値情報マスタ（出力結果）の『大学名×学部』の平均値。学部が見つからなければ大学名だけの行の平均値。どちらも無ければ『偏差値なし』。",
   "firstEntryClass": {
     "_説明": "初回エントリー分類。紹介会社とエントリー経路から決める。上から順に当てはめ、どれにも当たらなければ『その他』。",
     "rules": [
-      { "class": "AZU人材紹介", "referrerContains": ["アズライト", "AZU"] },
-      { "class": "ゼネテック人材紹介", "referrerNotEmpty": true },
-      { "class": "DR", "routeIn": ["OfferBox", "アカリク", "キャリアドラフト", "dodaキャンパス", "LabBase"] }
+      {
+        "class": "AZU人材紹介",
+        "referrerContains": [
+          "アズライト",
+          "AZU"
+        ]
+      },
+      {
+        "class": "ゼネテック人材紹介",
+        "referrerNotEmpty": true
+      },
+      {
+        "class": "DR",
+        "routeIn": [
+          "OfferBox",
+          "アカリク",
+          "キャリアドラフト",
+          "dodaキャンパス",
+          "LabBase"
+        ]
+      }
     ],
     "otherwise": "その他"
+  },
+  "_待ち人数の数え方": "『現在の選考段階』がその状態の人を数える（元のBIと同じ考え方）。選考状況が『選考中』の人だけを数える。",
+  "interviewer": {
+    "_説明": "1次面接官 ＝ 1次面接の合否を付けた評価者（無ければ予約の評価者）",
+    "from": [
+      "1次面接合格",
+      "1次面接不合格",
+      "1次面接不参加",
+      "1次面接予約"
+    ]
+  },
+  "jobTypes": [
+    "ソフトウェアエンジニア",
+    "ハードウェアエンジニア",
+    "業務系エンジニア"
+  ],
+  "studentBands": [
+    {
+      "label": "偏差値別進捗（60以上）",
+      "min": 60
+    },
+    {
+      "label": "偏差値別進捗（52〜60）",
+      "min": 52,
+      "below": 60
+    },
+    {
+      "label": "偏差値別進捗（46〜52）",
+      "min": 46,
+      "below": 52
+    },
+    {
+      "label": "偏差値別進捗（46未満）",
+      "below": 46
+    }
+  ],
+  "dev52": {
+    "_説明": "偏差値区分（画面右上）。52以上／52未満。偏差値が無い人は『偏差値なし』",
+    "threshold": 52
+  },
+  "selectionState": {
+    "_説明": "選考状況。かんりくんの『選考状態』を使い、内定承諾に着いた人は『内定承諾』",
+    "values": [
+      "選考中",
+      "不合格",
+      "選考辞退",
+      "内定承諾"
+    ]
   }
 }

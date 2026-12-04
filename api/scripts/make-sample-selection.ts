@@ -12,13 +12,13 @@ const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 214748364
 const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
 
 const schools = [
-  { name: '北辰工業大学', group: '国公立', dev: 61, faculties: ['工', '情報理工'] },
-  { name: '青葉理科大学', group: 'GMARCH・関関同立', dev: 57, faculties: ['理工', '工'] },
-  { name: '東都情報大学', group: '日東駒専・産近甲龍', dev: 50, faculties: ['情報', '経営'] },
-  { name: '南海技術大学', group: '国公立', dev: 54, faculties: ['工'] },
+  { name: '北辰工業大学', group: '上位国公立', dev: 61, faculties: ['工', '情報理工'] },
+  { name: '青葉理科大学', group: 'GMARCH', dev: 57, faculties: ['理工', '工'] },
+  { name: '東都情報大学', group: '日東駒専', dev: 50, faculties: ['情報', '経営'] },
+  { name: '南海技術大学', group: '中堅国公立', dev: 54, faculties: ['工'] },
   { name: '湾岸大学', group: 'その他私立', dev: 44, faculties: ['経済', '工'] },
   { name: '中央学園大学', group: 'その他私立', dev: 47, faculties: ['理工', '文'] },
-  { name: '西都大学', group: '旧帝大・早慶', dev: 66, faculties: ['工', '理'] },
+  { name: '西都大学', group: 'その他旧帝', dev: 66, faculties: ['工', '理'] },
   { name: '山並工科大学', group: 'その他私立', dev: 41, faculties: ['工'] },
 ];
 const prefs = ['東京都', '神奈川県', '埼玉県', '千葉県', '大阪府', '愛知県', '福岡県', '北海道'];
@@ -90,6 +90,10 @@ for (const [month, count] of monthly) {
       status = st.reach;
     }
     if (milestones['最終面接合格']) milestones['内定'] = milestones['最終面接合格'];
+    const jobType = milestones['1次面接予約'] ? pick(['ソフトウェアエンジニア', 'ソフトウェアエンジニア', 'ソフトウェアエンジニア', 'ハードウェアエンジニア', '業務系エンジニア']) : undefined;
+    const interviewer1 = milestones['1次面接合格'] || milestones['1次面接不合格'] ? pick(['面接官A', '面接官B', '面接官C', '面接官D', '面接官E']) : undefined;
+    const stopped = ['1次面接不合格', '2次面接不合格', '最終面接不合格'].some((m) => milestones[m]);
+    const declined = ['説明会不参加', '選考非希望', '1次面接不参加', '2次面接不参加', '最終面接不参加'].some((m) => milestones[m]);
     candidates.push({
       id: `S${String(++n).padStart(5, '0')}`,
       entryDate,
@@ -103,7 +107,10 @@ for (const [month, count] of monthly) {
       firstEntryClass: c.cls,
       firstEntryRoute: pick(c.routes),
       status,
-      hirameki: milestones['1次面接予約'] ? '受検済み' : rnd() < 0.5 ? '案内済み' : '未案内',
+      hirameki: milestones['1次面接予約'] || rnd() < 0.3 ? 'あり' : 'なし',
+      selectionState: milestones['内定承諾'] ? '内定承諾' : stopped ? '不合格' : declined ? '選考辞退' : '選考中',
+      interviewer1,
+      jobType,
       pastAccept: rnd() < 0.3 ? pick(['2024', '2025', '2026']) : 'なし',
       milestones,
     });
@@ -111,5 +118,5 @@ for (const [month, count] of monthly) {
 }
 
 const out = path.resolve(process.cwd(), 'data/sample/genetec-28.json');
-writeFileSync(out, JSON.stringify({ asOf, sampleData: true, candidates }) + '\n');
+writeFileSync(out, JSON.stringify({ asOf, sampleData: true, targets: { ソフトウェアエンジニア: 24, ハードウェアエンジニア: 3, 業務系エンジニア: 2 }, candidates }) + '\n');
 console.log(`架空の候補者 ${candidates.length}人 → ${out}`);
