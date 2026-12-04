@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DataSource } from './data.js';
 import { METRICS, type RoleRule } from './metrics.js';
+import { applyFilters, parseFilters, SELECTION_METRICS } from './selection.js';
 
 /** ログイン済みの証明（Firebase Authenticationのトークン）から分かる閲覧者の情報 */
 export interface Viewer {
@@ -86,7 +87,12 @@ export function createApp(opts: { verify: VerifyToken; data: DataSource; permiss
     const clientIds = role.allClients ? Object.keys(opts.data.clients()) : v.clientId ? [v.clientId] : [];
     const clients = clientIds
       .filter((id) => opts.data.clients()[id])
-      .map((id) => ({ id, name: opts.data.clients()[id].name, months: Object.keys(opts.data.client(id)!.months).sort() }));
+      .map((id) => {
+        const info = opts.data.clients()[id];
+        const dashboard = info.dashboard ?? 'monthly';
+        const months = dashboard === 'monthly' ? Object.keys(opts.data.client(id)!.months).sort() : [];
+        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months };
+      });
     res.json({ email: v.email, role: v.role, roleLabel: role.label, metrics: role.metrics, canSeeCost: role.canSeeCost, clients });
   });
 
@@ -95,18 +101,29 @@ export function createApp(opts: { verify: VerifyToken; data: DataSource; permiss
     const v = req.viewer!;
     const role = perms.roles[v.role];
     const metric = req.params.metric;
-    if (!role || !role.metrics.includes(metric) || !METRICS[metric]) {
+    if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric])) {
       return res.status(403).json({ error: 'この指標を見る権限がありません' });
     }
     const clientId = resolveClient(v, typeof req.query.client === 'string' ? req.query.client : undefined);
     if (!clientId) return res.status(403).json({ error: 'この会社のデータを見る権限がありません' });
+    res.set('Cache-Control', 'no-store');
+
+    // 新卒の選考状況の画面：絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
+    const selection = opts.data.selection(clientId);
+    if (selection) {
+      if (!SELECTION_METRICS[metric]) return res.status(403).json({ error: 'この指標を見る権限がありません' });
+      const filters = parseFilters(req.query as Record<string, unknown>);
+      const minCellSize = role.allClients ? 0 : perms.minCellSize;
+      console.log(JSON.stringify({ type: 'view', uid: v.uid, email: v.email, clientId, metric, filters }));
+      return res.json(SELECTION_METRICS[metric]({ p: selection, rows: applyFilters(selection, filters), minCellSize }));
+    }
+    if (!METRICS[metric]) return res.status(403).json({ error: 'この指標を見る権限がありません' });
     const client = opts.data.client(clientId)!;
     const month = typeof req.query.month === 'string' ? req.query.month : '';
     if (!client.months[month]) return res.status(400).json({ error: '対象の月がありません' });
 
     // 4. 閲覧の記録（誰が・いつ・どの会社の・何を見たか）
     console.log(JSON.stringify({ type: 'view', uid: v.uid, email: v.email, clientId, metric, month }));
-    res.set('Cache-Control', 'no-store');
     res.json(
       METRICS[metric]({ client, info: opts.data.clients()[clientId], month, role, minCellSize: perms.minCellSize }),
     );

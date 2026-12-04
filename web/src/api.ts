@@ -17,7 +17,7 @@ export interface Me {
   roleLabel: string;
   metrics: string[];
   canSeeCost: boolean;
-  clients: { id: string; name: string; months: string[] }[];
+  clients: { id: string; name: string; dashboard: 'monthly' | 'selection'; cohortLabel: string; months: string[] }[];
 }
 
 export interface Summary {

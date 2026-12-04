@@ -1,0 +1,98 @@
+/**
+ * 新卒の選考状況の画面（ゼネテック様28卒）の権限・持ち出し対策・計算のテスト。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { createApp, type Viewer } from '../src/app.js';
+import { jsonDataSource } from '../src/data.js';
+import { applyFilters, parseFilters, progress } from '../src/selection.js';
+
+const viewers: Record<string, Viewer> = {
+  'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
+  'a-manager': { uid: '2', email: 'sato@sample-a.test', role: 'manager', clientId: 'sample-a' },
+  admin: { uid: '3', email: 'admin@our-company.test', role: 'admin' },
+};
+
+async function withServer(fn: (get: (path: string, who?: string) => Promise<{ status: number; body: any }>) => Promise<void>) {
+  const app = createApp({
+    data: jsonDataSource(),
+    verify: async (token) => {
+      const v = viewers[token];
+      if (!v) throw new Error('invalid');
+      return v;
+    },
+  });
+  const server = app.listen(0);
+  const port = (server.address() as AddressInfo).port;
+  const get = async (path: string, who?: string) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { headers: who ? { authorization: `Bearer ${who}` } : {} });
+    return { status: r.status, body: await r.json() };
+  };
+  try {
+    await fn(get);
+  } finally {
+    server.close();
+  }
+}
+
+test('ログインしていなければ選考状況の数字は返らない', () =>
+  withServer(async (get) => {
+    assert.equal((await get('/api/metrics/progress?client=genetec-28')).status, 401);
+  }));
+
+test('他社の担当者はゼネテック様の数字を見られない', () =>
+  withServer(async (get) => {
+    assert.equal((await get('/api/metrics/progress?client=genetec-28', 'a-manager')).status, 403);
+  }));
+
+test('ゼネテック様の担当者は自社の数字だけ見られる（会社の指定が無くても証明で決まる）', () =>
+  withServer(async (get) => {
+    const r = await get('/api/metrics/progress', 'g-manager');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.stages[0].label, 'エントリー');
+    assert.equal((await get('/api/metrics/progress?client=sample-a', 'g-manager')).status, 403);
+  }));
+
+test('返すのは集計だけで、候補者1人ずつの記録は返さない', () =>
+  withServer(async (get) => {
+    for (const m of ['options', 'progress', 'entryTrend', 'segments', 'detail']) {
+      const r = await get(`/api/metrics/${m}`, 'g-manager');
+      assert.equal(r.status, 200, m);
+      const text = JSON.stringify(r.body);
+      assert.ok(!text.includes('milestones') && !text.includes('"candidates"'), `${m} に候補者単位のデータが含まれています`);
+      assert.ok(text.length < 20000, `${m} の返す量が多すぎます`);
+    }
+  }));
+
+test('顧客の閲覧者は、少人数まで絞り込むと数字が伏せられる（自社担当は見える）', () =>
+  withServer(async (get) => {
+    const q = '/api/metrics/progress?entryMonth=2026-12&school=%E5%B1%B1%E4%B8%A6%E5%B7%A5%E7%A7%91%E5%A4%A7%E5%AD%A6&gender=%E5%A5%B3%E6%80%A7';
+    const client = await get(q, 'g-manager');
+    assert.equal(client.body.suppressed, true);
+    const admin = await get(`${q}&client=genetec-28`, 'admin');
+    assert.equal(admin.body.suppressed, false);
+  }));
+
+test('計算の基本ルール：後ろの段階の人数は前の段階を超えない・待ち人数は前の段階の人数以下', () => {
+  const p = jsonDataSource().selection('genetec-28')!;
+  const r = progress({ p, rows: applyFilters(p, parseFilters({})), minCellSize: 0 }) as any;
+  r.stages.forEach((s: any, i: number) => {
+    if (i > 0) assert.ok(s.count <= r.stages[i - 1].count, `${s.label} が前の段階を超えています`);
+    if (s.rateFromPrev !== null) assert.ok(s.rateFromPrev >= 0 && s.rateFromPrev <= 100);
+  });
+  for (const w of r.waiting) assert.ok(w.count >= 0);
+});
+
+test('絞り込みは決められた項目だけ受け付け、知らない項目や長すぎる値は無視する', () => {
+  const f = parseFilters({ school: ['x'.repeat(200), '北辰工業大学'], password: 'a', from: '2026/01/01', devMin: '50' });
+  assert.deepEqual(f.values, { school: ['北辰工業大学'] });
+  assert.equal(f.from, undefined);
+  assert.equal(f.devMin, 50);
+});
+
+test('サンプルデータに氏名・生年月日などの列が無い', () => {
+  const p = jsonDataSource().selection('genetec-28')!;
+  const keys = new Set(p.data.candidates.flatMap((c) => Object.keys(c)));
+  for (const k of ['姓', '名', 'name', '生年月日', 'email', 'phone']) assert.ok(!keys.has(k), k);
+});

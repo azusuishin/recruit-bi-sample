@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { browserLocalPersistence, connectAuthEmulator, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
 
 const useEmulator = !import.meta.env.VITE_FIREBASE_API_KEY;
 
@@ -15,4 +15,11 @@ const app = initializeApp(
 
 export const auth = getAuth(app);
 if (useEmulator) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+
+// 一度ログインしたら、ログアウトするまで同じブラウザではログイン状態を保つ（毎回の入力は不要）。
+// 権限の取り消しや退職時は、管理側でログインを無効にすれば次の読み込みから見られなくなる。
+setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const isDemo = useEmulator;

@@ -16,6 +16,7 @@ const users = [
   { email: 'sato@sample-a.test', role: 'manager', clientId: 'sample-a', name: '佐藤（A社・上長）' },
   { email: 'suzuki@sample-b.test', role: 'manager', clientId: 'sample-b', name: '鈴木（B社・上長）' },
   { email: 'admin@our-company.test', role: 'admin', clientId: undefined, name: '自社担当' },
+  { email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28', name: 'ゼネテック様（上長・架空）' },
 ];
 
 for (const u of users) {

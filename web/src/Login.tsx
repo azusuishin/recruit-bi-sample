@@ -1,12 +1,13 @@
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
 import { type FormEvent, useState } from 'react';
-import { auth, isDemo } from './firebase';
+import { auth, googleProvider, isDemo } from './firebase';
 
 const DEMO_USERS = [
   { email: 'tanaka@sample-a.test', label: 'A社 採用担当' },
   { email: 'sato@sample-a.test', label: 'A社 上長' },
   { email: 'suzuki@sample-b.test', label: 'B社 上長' },
   { email: 'admin@our-company.test', label: '自社担当' },
+  { email: 'hr@genetec.test', label: 'ゼネテック様 上長' },
 ];
 
 export default function Login() {
@@ -28,11 +29,31 @@ export default function Login() {
     }
   }
 
+  async function google() {
+    setError('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (!code.includes('popup-closed') && !code.includes('cancelled-popup')) setError('Googleでのログインに失敗しました。もう一度お試しください。');
+    }
+  }
+
   return (
     <main className="login">
       <form className="login-card" onSubmit={submit}>
         <h1>採用ダッシュボード</h1>
-        <p className="muted">発行されたIDとパスワードでログインしてください。</p>
+        <p className="muted">一度ログインすると、ログアウトするまでこのブラウザでは入力なしで開けます。</p>
+        <button type="button" className="google" onClick={google}>
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z" />
+            <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z" />
+            <path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.2z" />
+            <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z" />
+          </svg>
+          Googleアカウントでログイン
+        </button>
+        <div className="or"><span>または発行されたIDで</span></div>
         <label htmlFor="email">ID（メールアドレス）</label>
         <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label htmlFor="password">パスワード</label>

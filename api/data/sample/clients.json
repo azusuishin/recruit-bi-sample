@@ -1,5 +1,17 @@
 {
   "_説明": "サンプルのクライアント一覧。数字はすべて架空。実データは data/private/ に置き、Gitには入れない。",
-  "sample-a": { "name": "サンプル株式会社A", "hireTargetPerMonth": 12 },
-  "sample-b": { "name": "サンプル株式会社B", "hireTargetPerMonth": 6 }
+  "sample-a": {
+    "name": "サンプル株式会社A",
+    "hireTargetPerMonth": 12
+  },
+  "sample-b": {
+    "name": "サンプル株式会社B",
+    "hireTargetPerMonth": 6
+  },
+  "genetec-28": {
+    "name": "株式会社ゼネテック（サンプル）",
+    "dashboard": "selection",
+    "formula": "genetec-28",
+    "cohortLabel": "28卒"
+  }
 }

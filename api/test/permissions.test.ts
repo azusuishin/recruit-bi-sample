@@ -105,6 +105,7 @@ test('自社担当は会社を選んで見られる', () =>
 test('計算の基本ルール：通過率は0〜100%、人数は前の段階を超えない', () => {
   const data = jsonDataSource();
   for (const id of Object.keys(data.clients())) {
+    if (!data.client(id)) continue; // 新卒の選考状況の画面は selection.test.ts で確かめる
     for (const m of Object.values(data.client(id)!.months)) {
       m.funnel.forEach((n, i) => {
         if (i > 0) assert.ok(n <= m.funnel[i - 1], `${id}: 段階${i}の人数が前の段階を超えています`);

@@ -7,7 +7,10 @@
     "seed": "FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 GCLOUD_PROJECT=demo-recruit-bi tsx scripts/seed-emulator.ts",
     "test": "tsx --test test/*.test.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/src/server.js"
+    "start": "node dist/src/server.js",
+    "sample:selection": "tsx scripts/make-sample-selection.ts",
+    "import:kanrikun": "tsx scripts/import-kanrikun.ts",
+    "set-viewer": "tsx scripts/set-viewer.ts"
   },
   "dependencies": {
     "express": "4.21.2",
