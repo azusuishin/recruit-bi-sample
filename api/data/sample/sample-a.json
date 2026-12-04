@@ -1,0 +1,57 @@
+{
+  "_説明": "毎朝の集計結果の形（サンプル）。本番ではBigQueryの集計表から同じ形で読み込む。",
+  "stages": ["応募", "書類通過", "一次面接通過", "二次面接通過", "内定", "承諾"],
+  "months": {
+    "2026-09": {
+      "funnel": [420, 168, 84, 46, 18, 12],
+      "media": [
+        { "name": "doda", "applicants": 150, "hires": 4, "costManYen": 80 },
+        { "name": "ビズリーチ", "applicants": 95, "hires": 3, "costManYen": 120 },
+        { "name": "リクナビNEXT", "applicants": 130, "hires": 2, "costManYen": 90 },
+        { "name": "社員紹介", "applicants": 45, "hires": 3, "costManYen": 30 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 3 },
+        { "name": "書類→一次面接", "days": 6 },
+        { "name": "一次→二次面接", "days": 7 },
+        { "name": "二次面接→内定", "days": 9 },
+        { "name": "内定→承諾", "days": 5 }
+      ],
+      "applyToAcceptDays": 30
+    },
+    "2026-10": {
+      "funnel": [465, 190, 95, 50, 21, 13],
+      "media": [
+        { "name": "doda", "applicants": 165, "hires": 4, "costManYen": 80 },
+        { "name": "ビズリーチ", "applicants": 105, "hires": 4, "costManYen": 120 },
+        { "name": "リクナビNEXT", "applicants": 140, "hires": 2, "costManYen": 90 },
+        { "name": "社員紹介", "applicants": 55, "hires": 3, "costManYen": 30 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 3 },
+        { "name": "書類→一次面接", "days": 7 },
+        { "name": "一次→二次面接", "days": 8 },
+        { "name": "二次面接→内定", "days": 10 },
+        { "name": "内定→承諾", "days": 6 }
+      ],
+      "applyToAcceptDays": 33
+    },
+    "2026-11": {
+      "funnel": [510, 196, 82, 41, 16, 9],
+      "media": [
+        { "name": "doda", "applicants": 180, "hires": 3, "costManYen": 80 },
+        { "name": "ビズリーチ", "applicants": 120, "hires": 3, "costManYen": 120 },
+        { "name": "リクナビNEXT", "applicants": 150, "hires": 1, "costManYen": 90 },
+        { "name": "社員紹介", "applicants": 60, "hires": 2, "costManYen": 20 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 4 },
+        { "name": "書類→一次面接", "days": 9 },
+        { "name": "一次→二次面接", "days": 8 },
+        { "name": "二次面接→内定", "days": 11 },
+        { "name": "内定→承諾", "days": 7 }
+      ],
+      "applyToAcceptDays": 38
+    }
+  }
+}

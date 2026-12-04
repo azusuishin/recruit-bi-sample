@@ -1,0 +1,10 @@
+{
+  "_説明": "権限ごとに、見てよい指標を決める。ここに無い指標はAPIが返さない。admin は自社の担当者で、全クライアントを見られる。",
+  "roles": {
+    "staff": { "label": "採用担当", "metrics": ["summary", "funnel", "media", "leadtime"], "canSeeCost": false },
+    "manager": { "label": "上長", "metrics": ["summary", "funnel", "media", "leadtime"], "canSeeCost": true },
+    "admin": { "label": "自社担当", "metrics": ["summary", "funnel", "media", "leadtime"], "canSeeCost": true, "allClients": true }
+  },
+  "minCellSize": 5,
+  "rateLimit": { "windowSeconds": 300, "maxRequests": 120 }
+}

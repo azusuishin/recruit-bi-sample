@@ -1,0 +1,54 @@
+{
+  "_説明": "2社目のサンプル。選考段階の数が違う例（会社ごとに段階を持てる）。数字はすべて架空。",
+  "stages": ["応募", "書類通過", "適性検査通過", "面接通過", "内定", "承諾"],
+  "months": {
+    "2026-09": {
+      "funnel": [210, 120, 88, 30, 9, 6],
+      "media": [
+        { "name": "エン転職", "applicants": 120, "hires": 3, "costManYen": 60 },
+        { "name": "リファラル", "applicants": 30, "hires": 2, "costManYen": 10 },
+        { "name": "自社サイト", "applicants": 60, "hires": 1, "costManYen": 0 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 2 },
+        { "name": "書類→適性検査", "days": 4 },
+        { "name": "適性検査→面接", "days": 6 },
+        { "name": "面接→内定", "days": 5 },
+        { "name": "内定→承諾", "days": 6 }
+      ],
+      "applyToAcceptDays": 24
+    },
+    "2026-10": {
+      "funnel": [235, 131, 95, 34, 10, 6],
+      "media": [
+        { "name": "エン転職", "applicants": 130, "hires": 3, "costManYen": 60 },
+        { "name": "リファラル", "applicants": 35, "hires": 2, "costManYen": 10 },
+        { "name": "自社サイト", "applicants": 70, "hires": 1, "costManYen": 0 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 2 },
+        { "name": "書類→適性検査", "days": 4 },
+        { "name": "適性検査→面接", "days": 7 },
+        { "name": "面接→内定", "days": 5 },
+        { "name": "内定→承諾", "days": 5 }
+      ],
+      "applyToAcceptDays": 24
+    },
+    "2026-11": {
+      "funnel": [260, 140, 101, 40, 12, 8],
+      "media": [
+        { "name": "エン転職", "applicants": 140, "hires": 4, "costManYen": 60 },
+        { "name": "リファラル", "applicants": 4, "hires": 1, "costManYen": 10 },
+        { "name": "自社サイト", "applicants": 116, "hires": 3, "costManYen": 0 }
+      ],
+      "leadtime": [
+        { "name": "応募→書類結果", "days": 2 },
+        { "name": "書類→適性検査", "days": 3 },
+        { "name": "適性検査→面接", "days": 6 },
+        { "name": "面接→内定", "days": 4 },
+        { "name": "内定→承諾", "days": 5 }
+      ],
+      "applyToAcceptDays": 21
+    }
+  }
+}

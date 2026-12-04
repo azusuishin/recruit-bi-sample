@@ -1,0 +1,51 @@
+# 開発の手順
+
+## ステップ1：手元で動かす（Google Cloud不要）
+
+- README の「ローカルで動かす」のとおり起動する
+- 画面の見た目・演出、指標、権限の出し分けをここで固める
+- 社内のデモはこの状態で行える
+
+## ステップ2：Google Cloudに開発用の環境を作る
+
+前提：請求先アカウント（林さんが導入済みのものと同様のもの）の利用確認が済んでいること。
+
+```bash
+# 1) プロジェクトを作り、請求先アカウントを紐づける（管理部と相談）
+gcloud projects create <PROJECT_ID>
+gcloud config set project <PROJECT_ID>
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+
+# 2) Firebaseを同じプロジェクトで有効にし、Authenticationで「メール/パスワード」をオンにする
+#    （Firebaseコンソール。新規登録は管理画面からのみ行う運用にする）
+npx firebase use --add <PROJECT_ID>
+
+# 3) APIをCloud Runに公開（東京リージョン）
+gcloud run deploy recruit-bi-api --source api --region asia-northeast1 --allow-unauthenticated
+#    ※ 未ログインの要求はAPIが401で断る。ログイン確認はAPIの中で行う
+
+# 4) 画面をビルドしてFirebase Hostingに公開（/api はCloud Runへ転送される）
+cp web/.env.example web/.env   # Firebaseコンソールの値を記入
+npm run build --workspace web
+npx firebase deploy --only hosting
+```
+
+- 予算アラートを設定する（請求 › 予算とアラート）
+- IDの発行は、当面はFirebaseコンソールで行い、`scripts/seed-emulator.ts` と同じく会社IDと権限の印を付ける（管理画面は後で作る）
+
+## ステップ3：BigQueryと実データ
+
+- データセットを会社ごとに作る（例：`client_genetec`、`client_chuto_dnt`）
+- 取り込み処理（Cloud Runジョブ）で、氏名・連絡先を外して候補者IDに置き換え、共通の形（候補者ID・段階・順番・結果・日付）にそろえる
+- Dataformで、合意シートどおりの計算式で集計表を作る
+- APIの `api/src/data.ts` に、BigQueryの集計表を毎朝読み込むデータ元を追加する（形は `MonthData` と同じ）
+
+## ステップ4：自動公開
+
+- `.github/workflows/ci.yml` はテストとビルドを行う
+- 公開の自動化は、GitHubとGoogle Cloudを接続用パスワードなしでつなぐ設定（Workload Identity連携）を行ってから追加する
+
+## ステップ5：確認会と公開
+
+- 実データの画面で確認会を行い、合意③をもらう
+- 顧客のIDを発行し、権限を設定して公開する

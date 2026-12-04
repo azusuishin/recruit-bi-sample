@@ -1,0 +1,56 @@
+# 採用BI サンプル（recruit-bi-sample）
+
+選考の歩留まり・母集団形成を顧客企業ごとに見せる採用BIの、実際の技術で動くサンプルです。
+数字はすべて架空です。実データは絶対にこのリポジトリに入れないでください。
+
+| 部分 | 技術 | ローカル | 本番 |
+| --- | --- | --- | --- |
+| 画面 | React＋ECharts（`web/`） | Vite（http://localhost:5173） | Firebase Hosting |
+| API | Node.js＋Express（`api/`） | http://localhost:8080 | Cloud Run |
+| ログイン | Firebase Authentication（IDとパスワード） | Firebaseエミュレーター | Firebase Authentication |
+| データ | 集計済みJSON（`api/data/sample/`） | 同左 | BigQuery＋Dataform（毎朝集計） |
+
+## 守りの仕組み（ここを崩さないこと）
+
+1. 画面のファイルには数字を入れない。数字は `/api/metrics/<指標名>` からグラフ1つ分ずつ受け取る
+2. どの会社の数字を返すかは、ログインの証明（会社IDと権限）でサーバーが決める。ブラウザからの指定は信用しない
+3. 権限ごとに見られる指標と費用の表示を `api/config/permissions.json` で決める
+4. 短時間の大量アクセスは止め、誰が何を見たかを記録する
+5. 少人数の区分は数字を伏せる
+6. `api/test/permissions.test.ts` が通らない変更は公開しない
+
+## ローカルで動かす（Google Cloudのアカウント不要）
+
+必要なもの：Node.js 22、Java 11以上（Firebaseエミュレーター用）
+
+```bash
+npm install
+npm run emulators     # ターミナル1：ログインの模擬環境（http://127.0.0.1:4000 で管理画面）
+npm run seed          # ターミナル2：試し用のIDを作る（最初の1回）
+npm run dev           # ターミナル2：APIと画面を起動
+```
+
+http://localhost:5173 を開き、試し用のIDでログインします（パスワードはすべて `password123`）。
+
+| ID | 会社 | 権限 | 確かめられること |
+| --- | --- | --- | --- |
+| tanaka@sample-a.test | A社 | 採用担当 | 媒体の費用・採用単価が見えない |
+| sato@sample-a.test | A社 | 上長 | 費用・採用単価まで見える |
+| suzuki@sample-b.test | B社 | 上長 | B社の選考段階（適性検査あり）だけが見える。少人数の媒体は伏せられる |
+| admin@our-company.test | 自社 | 自社担当 | 会社を切り替えて見られる |
+
+テスト：`npm test`
+
+## 開発の手順
+
+詳しくは [docs/dev-steps.md](docs/dev-steps.md)。
+
+1. 手元で動かす（いまここ）
+2. Google Cloudに開発用の環境を作り、Cloud RunとFirebase Hostingに公開する
+3. BigQueryを入れて、テスト案件の実データ（氏名・連絡先を外したもの）につなぐ
+4. GitHub Actionsで、テストに合格したものだけを自動で公開する
+5. 確認会で合意をもらい、顧客に公開する
+
+## 計算式のルール
+
+[docs/kpi-rules.md](docs/kpi-rules.md)。計算式を変えるときは、先に合意シートで顧客と合意してから直します。

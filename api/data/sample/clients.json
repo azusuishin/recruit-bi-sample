@@ -1,0 +1,5 @@
+{
+  "_説明": "サンプルのクライアント一覧。数字はすべて架空。実データは data/private/ に置き、Gitには入れない。",
+  "sample-a": { "name": "サンプル株式会社A", "hireTargetPerMonth": 12 },
+  "sample-b": { "name": "サンプル株式会社B", "hireTargetPerMonth": 6 }
+}
