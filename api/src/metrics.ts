@@ -1,4 +1,4 @@
-import type { ClientData, ClientInfo } from './data.js';
+import type { ClientData, ClientInfo } from './data-core.js';
 
 /**
  * 指標の計算。計算式は docs/kpi-rules.md の基本ルールに沿う。

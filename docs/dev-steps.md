@@ -56,3 +56,22 @@ npx firebase deploy --only hosting
 
 - 実データの画面で確認会を行い、合意③をもらう
 - 顧客のIDを発行し、権限を設定して公開する
+
+## 社内用URL（無料版）：Cloudflare Workers
+
+請求先の承認が下りるまでの間、画面とAPIを Cloudflare Workers の無料プランで出す。ログインは Firebase（無料プラン）。
+APIの判断（誰に・どの会社の・どの数字を返すか）は `api/src/core.ts` で Cloud Run 版と共通。
+
+```bash
+cd worker
+npx wrangler login                          # Cloudflareにログイン
+npx wrangler kv namespace create PRIVATE    # 表示されたIDを wrangler.jsonc に書く
+# 実データ（氏名なしの取り込み済みファイル）を置く
+npx wrangler kv key put --binding PRIVATE --remote clients.json --path ../api/data/private/clients.json
+npx wrangler kv key put --binding PRIVATE --remote genetec-28.json --path ../api/data/private/genetec-28.json
+cp ../web/.env.example ../web/.env          # Firebaseの接続情報を記入
+npm run deploy --workspace worker
+```
+
+- Firebase の Authentication › 設定 › 承認済みドメインに、公開先（`recruit-bi.<アカウント名>.workers.dev`）を追加する
+- 無料版の違い：ログインを無効にしても、そのブラウザで閲覧が止まるまで最大1時間かかる（Cloud Run版はすぐ止まる）

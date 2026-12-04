@@ -2,13 +2,17 @@
   "name": "recruit-bi-sample",
   "private": true,
   "description": "採用BI（選考の歩留まり・母集団形成）のサンプル。React＋ECharts／Cloud Run API／Firebase Authentication。",
-  "workspaces": ["api", "web"],
+  "workspaces": [
+    "api",
+    "web",
+    "worker"
+  ],
   "scripts": {
     "emulators": "firebase emulators:start --only auth --project demo-recruit-bi",
     "seed": "npm run seed --workspace api",
     "dev": "concurrently -n api,web -c blue,magenta \"npm run dev --workspace api\" \"npm run dev --workspace web\"",
     "test": "npm test --workspace api",
-    "build": "npm run build --workspace api && npm run build --workspace web"
+    "build": "npm run build --workspace api && npm run build --workspace web && npm run typecheck --workspace worker"
   },
   "devDependencies": {
     "concurrently": "9.1.2",

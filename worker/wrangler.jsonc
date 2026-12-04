@@ -1,0 +1,13 @@
+// 社内用URL（無料）：画面とAPIを Cloudflare Workers の1つのアドレスで出す。
+// 請求先の承認後は Cloud Run＋Firebase Hosting に移す（APIの中身は api/src/core.ts で共通）。
+{
+  "name": "recruit-bi",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "../web/dist", "binding": "ASSETS" },
+  "vars": { "FIREBASE_PROJECT_ID": "azu-recruit-bi" },
+  // 実データ（氏名なしの取り込み済みファイル）の置き場。GitHubには入れない。
+  // 作成：npx wrangler kv namespace create PRIVATE → 表示されたIDをここに書く
+  "kv_namespaces": [{ "binding": "PRIVATE", "id": "REPLACE_WITH_KV_ID" }],
+  "observability": { "enabled": true }
+}
