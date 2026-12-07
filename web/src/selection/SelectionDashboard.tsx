@@ -141,11 +141,8 @@ export default function SelectionDashboard({ me }: { me: Me }) {
                 <div className="range-slider" />
               )}
             </div>
-          </div>
-          <div className="filters-foot">
-            <span>{activeCount ? `${activeCount}件の条件で絞り込み中` : 'すべての学生を表示中'}</span>
-            <button className="link" style={{ visibility: activeCount ? 'visible' : 'hidden' }} onClick={() => setF(emptyFilters())}>
-              条件をすべて解除
+            <button type="button" className="clear-btn" disabled={!activeCount} onClick={() => setF(emptyFilters())}>
+              {activeCount ? `解除（${activeCount}）` : 'リセット'}
             </button>
           </div>
         </section>
@@ -157,9 +154,6 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           {current === 'students' && <StudentPage q={q} onError={setError} />}
         </main>
 
-        <footer className="foot">
-          {opts?.sampleData ? '表示中の数字はすべて架空のサンプルです。' : ''}計算式は「{opts?.formulaStatus ?? '—'}」の段階です。転載・再配布はご遠慮ください。
-        </footer>
       </div>
     </div>
   );

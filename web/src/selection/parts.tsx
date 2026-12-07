@@ -24,7 +24,7 @@ export function Section(p: { title: string; tone?: 'red' | 'navy' | 'teal'; note
 export function Hidden({ n, height }: { n?: number; height: number }) {
   return (
     <div className="hidden-note" style={{ minHeight: height }}>
-      対象が{n ?? 5}人未満のため、数字を表示していません。条件を広げてください。
+      対象が{n ?? 5}人未満のため表示していません
     </div>
   );
 }
@@ -66,12 +66,12 @@ export function FunnelStrip({ data, target, achievement, from }: { data: Funnel;
         {withTarget && (
           <div className="stage goal">
             <div className="stage-label">目標数</div>
-            <div className="stage-num">{target ?? '未設定'}</div>
+            <div className="stage-num">{target ?? '—'}</div>
             <div className="stage-rate">&nbsp;</div>
             <div className="stage-wait">
-              <div className={`wait goal-box${achievement !== null && achievement !== undefined && achievement < 100 ? ' low' : ''}`}>
-                <div className="wait-label">達成率</div>
-                <div className="wait-num">{pct(achievement)}</div>
+              <div className={`goal-rate${achievement !== null && achievement !== undefined && achievement < 100 ? ' low' : ''}`}>
+                <div className="goal-rate-label">達成率</div>
+                <div className="goal-rate-num">{pct(achievement)}</div>
               </div>
             </div>
           </div>

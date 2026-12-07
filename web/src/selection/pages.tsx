@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
-import { CountTable, FunnelStrip, GroupStrips, heat, Hidden, md, num, pct, Section, Skeleton, ym } from './parts';
+import { CountTable, FunnelStrip, GroupStrips, heat, Hidden, num, pct, Section, Skeleton, ym } from './parts';
 import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegRow, Segments, StudentBands } from './types';
 
 const NAVY = '#0B2F6E';
@@ -37,16 +37,16 @@ export function RecruitPage({ q, onError }: PageProps) {
   const detail = useMetric<Detail>('detail', q, onError);
   return (
     <>
-      <Section title="全体進捗" note="数字の下の％は、1つ前の段階からの通過率">
+      <Section title="全体進捗">
         {!progress ? <Skeleton height={164} /> : progress.suppressed ? <Hidden height={164} n={progress.minCellSize} /> : <FunnelStrip data={progress} />}
       </Section>
       <Section title="エントリー推移">
         <TrendBlock data={trend} />
       </Section>
-      <Section title="セグメント分析" note="内定承諾率 ＝ 内定承諾 ÷ 最終-合格">
+      <Section title="セグメント分析">
         <SegmentBlock data={seg} />
       </Section>
-      <Section title="詳細分析" note="エントリー月ごとに、その月にエントリーした学生がどこまで進んだかを数えています">
+      <Section title="詳細分析">
         {!detail ? (
           <Skeleton height={520} />
         ) : detail.suppressed ? (
@@ -54,12 +54,10 @@ export function RecruitPage({ q, onError }: PageProps) {
         ) : (
           <div className="stack">
             <div className="card flush">
-              <div className="card-title">段階ごとの人数</div>
-              <CountTable head="エントリー月" stages={detail.stages} rows={detail.rows} total={detail.total} kind="counts" name={ym} />
+              <CountTable head="エントリー日（年、月）" stages={detail.stages} rows={detail.rows} total={detail.total} kind="counts" name={ym} />
             </div>
             <div className="card flush">
-              <div className="card-title">1つ前の段階からの通過率</div>
-              <CountTable head="エントリー月" stages={detail.stages} rows={detail.rows} total={detail.total} kind="rates" name={ym} />
+              <CountTable head="エントリー日（年、月）" stages={detail.stages} rows={detail.rows} total={detail.total} kind="rates" name={ym} />
             </div>
           </div>
         )}
@@ -72,7 +70,7 @@ function Delta({ now, before }: { now: number; before: number }) {
   const d = now - before;
   return (
     <span className={d >= 0 ? 'up' : 'down'}>
-      {d >= 0 ? '▲' : '▼'} {num(Math.abs(d))}人
+      {d >= 0 ? '▲' : '▼'} {num(Math.abs(d))}
     </span>
   );
 }
@@ -132,38 +130,38 @@ function TrendBlock({ data }: { data?: EntryTrend }) {
     };
   }, [data]);
 
-  if (!data) return <Skeleton height={352} />;
-  if (data.suppressed) return <Hidden height={352} n={data.minCellSize} />;
+  if (!data) return <Skeleton height={360} />;
+  if (data.suppressed) return <Hidden height={360} n={data.minCellSize} />;
   return (
     <div className="trend">
       <div className="card trend-main">
         <div className="trend-kpis">
           <div className="mini">
-            <div className="mini-label">今月（{ym(data.thisMonth.month)}）のエントリー数</div>
+            <div className="mini-label">エントリー数</div>
             <div className="mini-num">
               <CountUp value={data.thisMonth.entries} />
               <span className="unit">人</span>
             </div>
             <div className="mini-sub">
-              前月から <Delta now={data.thisMonth.entries} before={data.thisMonth.prev} />
+              <Delta now={data.thisMonth.entries} before={data.thisMonth.prev} /> 前月から
             </div>
           </div>
           <div className="mini">
-            <div className="mini-label">直近30日（{md(data.asOf)}まで）のエントリー数</div>
+            <div className="mini-label">エントリー数</div>
             <div className="mini-num">
               <CountUp value={data.last30.entries} />
               <span className="unit">人</span>
             </div>
             <div className="mini-sub">
-              その前の30日から <Delta now={data.last30.entries} before={data.last30.prior} />
+              <Delta now={data.last30.entries} before={data.last30.prior} /> 過去30日から
             </div>
           </div>
         </div>
-        {line && <Chart option={line} height={240} label="月ごとのエントリー数" />}
+        {line && <Chart option={line} height={232} label="月ごとのエントリー数" />}
       </div>
       <div className="card">
-        <div className="card-title">エントリー内訳（初回エントリー分類）</div>
-        {pie && <Chart option={pie} height={300} label="初回エントリー分類ごとのエントリー数" />}
+        <div className="card-title">エントリー内訳</div>
+        {pie && <Chart option={pie} height={304} label="初回エントリー分類ごとのエントリー数" />}
       </div>
     </div>
   );
@@ -178,7 +176,7 @@ function SegmentBlock({ data }: { data?: Segments }) {
     return (
       <div className="card flush">
         <div className="tbl-wrap">
-          <table className="dt">
+          <table className="dt roomy">
             <thead>
               <tr>
                 <th>{title}</th>
@@ -220,7 +218,7 @@ function SegmentBlock({ data }: { data?: Segments }) {
   };
   return (
     <div className="seg2">
-      {table('エントリー月', data.byMonth, ym)}
+      {table('エントリー日（年、月）', data.byMonth, ym)}
       {table('初回エントリー分類', data.byClass, (s) => s)}
     </div>
   );
@@ -233,20 +231,19 @@ export function InterviewerPage({ q, onError }: PageProps) {
   const rows = data ? data.rows : [];
   return (
     <>
-      <Section title="進捗" note="1次面接に参加した学生の、その後の進み方">
+      <Section title="進捗">
         {!progress ? <Skeleton height={164} /> : progress.suppressed ? <Hidden height={164} n={progress.minCellSize} /> : <FunnelStrip data={progress} from="first1Attended" />}
       </Section>
-      <Section title="面接官別分析" note={data && data.unassigned > 0 ? `面接官が記録されていない学生が${data.unassigned}人います` : '1次面接官 ＝ 1次面接の合否を付けた評価者'}>
+      <Section title="面接官別分析">
         {!data ? (
           <Skeleton height={520} />
         ) : rows.length === 0 ? (
-          <div className="empty-note">まだ1次面接の結果が出た学生がいません。1次面接の合否が付くと、ここに面接官ごとの数字が出ます。</div>
+          <div className="empty-note">データがありません</div>
         ) : (
           <div className="stack">
             <div className="card flush">
-              <div className="card-title">1次面接合格からの到達率</div>
               <div className="tbl-wrap">
-                <table className="dt">
+                <table className="dt roomy">
                   <thead>
                     <tr>
                       <th>1次面接官</th>
@@ -278,11 +275,9 @@ export function InterviewerPage({ q, onError }: PageProps) {
               </div>
             </div>
             <div className="card flush">
-              <div className="card-title">段階ごとの人数</div>
               <CountTable head="1次面接官" stages={data.stages} rows={rows} total={data.total} kind="counts" />
             </div>
             <div className="card flush">
-              <div className="card-title">1つ前の段階からの通過率</div>
               <CountTable head="1次面接官" stages={data.stages} rows={rows} total={data.total} kind="rates" />
             </div>
           </div>
@@ -308,9 +303,6 @@ export function JobTypePage({ q, onError }: PageProps) {
   if (data.suppressed) return <Hidden height={200} n={data.minCellSize} />;
   return (
     <>
-      {data.noJobType > 0 && (
-        <p className="page-note">希望職種は1次面接で記録されます。まだ記録されていない学生（{num(data.noJobType)}人）は「全体進捗」にだけ入ります。目標数は入力用スプレッドシートの「職種別目標」タブで変えられます。</p>
-      )}
       <GroupStrips groups={[data.overall, ...data.groups]} withTarget />
     </>
   );
@@ -333,7 +325,6 @@ export function StudentPage({ q, onError }: PageProps) {
   const tones = ['red', 'navy', 'navy', 'teal', 'teal'] as const;
   return (
     <>
-      {data.noDeviation > 0 && <p className="page-note">偏差値が分からない学生（{num(data.noDeviation)}人）は「全体進捗」にだけ入ります。</p>}
       <GroupStrips groups={[data.overall, ...data.groups]} tone={(i) => tones[i] ?? 'navy'} />
     </>
   );
