@@ -33,45 +33,48 @@ export function Skeleton({ height }: { height: number }) {
   return <div className="skeleton" style={{ height }} aria-label="読み込み中" />;
 }
 
-/** 進捗の帯：段階ごとの人数（下に1つ前からの通過率）と、その段階の下に待ち人数。高さは固定して、読み込みで位置がずれないようにする */
+/** 進捗の帯：段階ごとの人数（下に1つ前からの通過率）と、その段階の下に待ち人数。
+ *  画面の横幅いっぱいに収め、横スクロールはさせない（狭い画面では段階を折り返す） */
 export function FunnelStrip({ data, target, achievement, from }: { data: Funnel; target?: number | null; achievement?: number | null; from?: string }) {
   const start = from ? Math.max(0, data.stages.findIndex((s) => s.key === from)) : 0;
   const stages = data.stages.slice(start);
   const withTarget = target !== undefined;
-  const cols = `repeat(${stages.length}, minmax(62px, 1fr))${withTarget ? ' 92px' : ''}`;
+  const waitOf = (key: string) => data.waiting.find((w) => w.column === key);
   return (
-    <div className="strip-scroll">
-      <div className="strip" style={{ gridTemplateColumns: cols }}>
-        {stages.map((s, i) => (
-          <div key={s.key} className="stage" style={{ gridColumn: i + 1 }}>
-            <div className="stage-label">{s.label}</div>
-            <div className="stage-num">
-              <CountUp value={s.count} />
-            </div>
-            <div className="stage-rate">{i === 0 && start === 0 ? '' : pct(s.rateFromPrev)}</div>
-          </div>
-        ))}
-        {data.waiting.map((w) => {
-          const col = stages.findIndex((s) => s.key === w.column);
-          if (col < 0) return null;
+    <div className="strip-box">
+      <div className="strip" style={{ ['--n' as string]: stages.length + (withTarget ? 1 : 0) }}>
+        {stages.map((s, i) => {
+          const w = waitOf(s.key);
           return (
-            <div key={w.key} className={`wait ${w.kind}`} style={{ gridColumn: col + 1 }}>
-              <div className="wait-label">{w.label}</div>
-              <div className="wait-num">{num(w.count)}</div>
+            <div key={s.key} className="stage">
+              <div className="stage-label">{s.label}</div>
+              <div className="stage-num">
+                <CountUp value={s.count} />
+              </div>
+              <div className="stage-rate">{i === 0 && start === 0 ? '' : pct(s.rateFromPrev)}</div>
+              <div className="stage-wait">
+                {w && (
+                  <div className={`wait ${w.kind}`}>
+                    <div className="wait-label">{w.label}</div>
+                    <div className="wait-num">{num(w.count)}</div>
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
         {withTarget && (
-          <>
-            <div className="goal" style={{ gridColumn: stages.length + 1, gridRow: 1 }}>
-              <div className="stage-label">目標数</div>
-              <div className="goal-num">{target ?? '未設定'}</div>
+          <div className="stage goal">
+            <div className="stage-label">目標数</div>
+            <div className="stage-num">{target ?? '未設定'}</div>
+            <div className="stage-rate">&nbsp;</div>
+            <div className="stage-wait">
+              <div className={`wait goal-box${achievement !== null && achievement !== undefined && achievement < 100 ? ' low' : ''}`}>
+                <div className="wait-label">達成率</div>
+                <div className="wait-num">{pct(achievement)}</div>
+              </div>
             </div>
-            <div className="goal" style={{ gridColumn: stages.length + 1, gridRow: 2 }}>
-              <div className="stage-label">達成率</div>
-              <div className={`goal-rate${achievement !== null && achievement !== undefined && achievement < 100 ? ' low' : ''}`}>{pct(achievement)}</div>
-            </div>
-          </>
+          </div>
         )}
       </div>
     </div>

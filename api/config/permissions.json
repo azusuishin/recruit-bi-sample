@@ -59,7 +59,7 @@
   "minCellSize": 5,
   "rateLimit": {
     "windowSeconds": 300,
-    "maxRequests": 120
+    "maxRequests": 400
   },
   "internalDomains": [
     "azu-rite.co.jp"

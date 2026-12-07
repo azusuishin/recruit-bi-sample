@@ -117,18 +117,18 @@ function TrendBlock({ data }: { data?: EntryTrend }) {
       animationDuration: 800,
       tooltip: { trigger: 'item', valueFormatter: (v) => `${v}人` },
       color: PIE,
-      legend: { orient: 'vertical', right: 4, top: 'middle', icon: 'circle', itemWidth: 9, textStyle: { color: '#1B2433', fontSize: 12 } },
+      legend: { orient: 'horizontal', bottom: 0, left: 'center', icon: 'circle', itemWidth: 9, textStyle: { color: '#1B2433', fontSize: 12 } },
       series: [
         {
           type: 'pie',
-          radius: ['46%', '74%'],
-          center: ['36%', '50%'],
+          radius: ['42%', '68%'],
+          center: ['50%', '44%'],
           itemStyle: { borderColor: '#fff', borderWidth: 2 },
           label: { show: true, formatter: (p: any) => (p.percent >= 6 ? `${p.percent.toFixed(1)}%` : ''), color: '#fff', position: 'inside', fontWeight: 700, fontSize: 11 },
           data: data.breakdown.filter((b) => b.count !== null).map((b) => ({ name: b.name, value: b.count! })),
         },
       ],
-      graphic: [{ type: 'text', left: '36%', top: 'middle', style: { text: `${total}人`, fill: '#1B2433', fontSize: 15, fontWeight: 700, align: 'center' } } as any],
+      graphic: [{ type: 'text', left: 'center', top: '41%', style: { text: `${total}人`, fill: '#1B2433', fontSize: 15, fontWeight: 700, align: 'center' } } as any],
     };
   }, [data]);
 

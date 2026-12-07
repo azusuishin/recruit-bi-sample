@@ -31,7 +31,7 @@ export default function MultiSelect(p: {
 
   return (
     <div className="ms" ref={box}>
-      <button type="button" className={`ms-btn${p.selected.length ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={`ms-btn${p.selected.length ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title={`${p.label}：${summary}`}>
         <span className="ms-label">{p.label}</span>
         <span className="ms-value">{summary}</span>
         <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">

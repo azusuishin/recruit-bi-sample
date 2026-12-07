@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, type Me } from '../api';
 import { auth } from '../firebase';
 import MultiSelect from './MultiSelect';
+import PeriodPicker from './PeriodPicker';
 import { InterviewerPage, JobTypePage, RecruitPage, StudentPage } from './pages';
 import RangeSlider from './RangeSlider';
 import { emptyFilters, type FilterState, type Options, toQuery } from './types';
@@ -120,15 +121,14 @@ export default function SelectionDashboard({ me }: { me: Me }) {
             ) : (
               <div className="ms-btn ghost" />
             )}
-            <div className="range wide">
-              <span className="ms-label">期間（エントリー日）</span>
-              <div className="range-in">
-                <input type="date" aria-label="期間の開始" min={opts?.entryRange.from} max={opts?.entryRange.to} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
-                <span>〜</span>
-                <input type="date" aria-label="期間の終了" min={opts?.entryRange.from} max={opts?.entryRange.to} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
-              </div>
-            </div>
-            <div className="wide">
+            <PeriodPicker
+              from={f.from}
+              to={f.to}
+              min={opts?.entryRange.from}
+              max={opts?.entryRange.to}
+              onChange={(from, to) => setF((st) => ({ ...st, from, to }))}
+            />
+            <div className="span2">
               {opts ? (
                 <RangeSlider
                   label="偏差値"
