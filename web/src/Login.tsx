@@ -1,4 +1,4 @@
-import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
 import { type FormEvent, useState } from 'react';
 import { auth, googleProvider, isDemo } from './firebase';
 
@@ -7,6 +7,7 @@ const DEMO_USERS = [
   { email: 'sato@sample-a.test', label: 'A社 上長' },
   { email: 'suzuki@sample-b.test', label: 'B社 上長' },
   { email: 'admin@our-company.test', label: '自社担当' },
+  { email: 'editor@our-company.test', label: '編集者' },
   { email: 'hr@genetec.test', label: 'ゼネテック様 上長' },
 ];
 
@@ -15,18 +16,52 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [notice, setNotice] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-    } catch {
-      setError('IDまたはパスワードが違います。続けて間違えると、しばらくログインできなくなります。');
+      if (mode === 'signup') {
+        // 招待されたメールアドレスで、初回だけパスワードを決める。確認メールのリンクを開くまで数字は見られない
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await sendEmailVerification(cred.user);
+        await signOut(auth);
+        setNotice('確認メールを送りました。メールのリンクを開いてから、ログインしてください。');
+        setMode('login');
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+      }
+    } catch (err) {
+      const code = (err as { code?: string }).code ?? '';
+      if (mode === 'signup') {
+        setError(
+          code.includes('email-already-in-use')
+            ? 'このメールアドレスは登録済みです。ログインしてください。'
+            : code.includes('weak-password')
+              ? 'パスワードは8文字以上にしてください。'
+              : '登録できませんでした。メールアドレスを確かめてください。',
+        );
+      } else {
+        setError('IDまたはパスワードが違います。続けて間違えると、しばらくログインできなくなります。');
+      }
     } finally {
       setBusy(false);
     }
+  }
+
+  async function reset() {
+    setError('');
+    if (!email) return setError('メールアドレスを入れてから押してください。');
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch {
+      /* 登録の有無は知らせない */
+    }
+    setNotice('登録されていれば、パスワード再設定のメールが届きます。');
   }
 
   async function google() {
@@ -42,7 +77,7 @@ export default function Login() {
   return (
     <main className="login">
       <form className="login-card" onSubmit={submit}>
-        <h1>採用ダッシュボード</h1>
+        <h1>採用分析</h1>
         <p className="muted">一度ログインすると、ログアウトするまでこのブラウザでは入力なしで開けます。</p>
         <button type="button" className="google" onClick={google}>
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -53,15 +88,32 @@ export default function Login() {
           </svg>
           Googleアカウントでログイン
         </button>
-        <div className="or"><span>または発行されたIDで</span></div>
-        <label htmlFor="email">ID（メールアドレス）</label>
+        <div className="or"><span>{mode === 'signup' ? '招待されたメールアドレスでパスワードを設定' : 'またはメールアドレスで'}</span></div>
+        <label htmlFor="email">メールアドレス</label>
         <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label htmlFor="password">パスワード</label>
-        <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <input id="password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && <p className="error" role="alert">{error}</p>}
+        {notice && <p className="notice" role="status">{notice}</p>}
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'ログイン中…' : 'ログイン'}
+          {busy ? '処理中…' : mode === 'signup' ? 'パスワードを設定する' : 'ログイン'}
         </button>
+        <div className="login-links">
+          {mode === 'login' ? (
+            <>
+              <button type="button" className="link" onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>
+                初めての方（パスワードを設定）
+              </button>
+              <button type="button" className="link" onClick={reset}>
+                パスワードを忘れた
+              </button>
+            </>
+          ) : (
+            <button type="button" className="link" onClick={() => { setMode('login'); setError(''); }}>
+              ログインに戻る
+            </button>
+          )}
+        </div>
         {isDemo && (
           <div className="demo">
             <p className="muted">試し用のID（パスワードはすべて password123）</p>

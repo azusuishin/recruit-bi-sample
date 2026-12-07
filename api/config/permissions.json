@@ -1,5 +1,5 @@
 {
-  "_説明": "権限ごとに、見てよい指標を決める。ここに無い指標はAPIが返さない。admin は自社の担当者で、全クライアントを見られる。",
+  "_説明": "権限ごとに、見てよい指標を決める。ここに無い指標はAPIが返さない。admin は自社の担当者で全クライアントを見られる。editor は自社の編集者で、加えて画面から閲覧者・編集者を追加・削除できる。",
   "roles": {
     "staff": {
       "label": "採用担当",
@@ -54,6 +54,26 @@
       ],
       "canSeeCost": true,
       "allClients": true
+    },
+    "editor": {
+      "label": "編集者",
+      "metrics": [
+        "summary",
+        "funnel",
+        "media",
+        "leadtime",
+        "options",
+        "progress",
+        "entryTrend",
+        "segments",
+        "detail",
+        "jobTypes",
+        "studentBands",
+        "interviewers"
+      ],
+      "canSeeCost": true,
+      "allClients": true,
+      "canManageUsers": true
     }
   },
   "minCellSize": 5,

@@ -21,7 +21,7 @@ async function withServer(fn: (get: (path: string, who?: string) => Promise<{ st
     verify: async (token) => {
       const v = viewers[token];
       if (!v) throw new Error('invalid');
-      return v;
+      return { uid: v.uid, email: v.email, emailVerified: true, provider: 'password', claimRole: v.role, claimClientId: v.clientId };
     },
   });
   const server = app.listen(0);

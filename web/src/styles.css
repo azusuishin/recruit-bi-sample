@@ -296,3 +296,25 @@ html { scrollbar-gutter: stable; }
   .dt.roomy { font-size: 11px; }
   .dt.roomy th:first-child { width: 96px; }
 }
+
+/* ログイン画面の補助 */
+.notice { color: #166534; background: #ecfdf3; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0 0; }
+.login-links { display: flex; justify-content: space-between; margin-top: 12px; font-size: 12.5px; }
+
+/* ユーザー管理 */
+.users { display: grid; gap: 16px; margin-top: 16px; }
+.users-h { margin: 0 0 12px; font-size: 15px; color: var(--navy); }
+.users-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1.2fr) auto; gap: 10px; align-items: end; }
+.uf { display: grid; gap: 4px; min-width: 0; }
+.uf span { font-size: 11px; font-weight: 700; color: var(--sub); }
+.uf input, .uf select { font: inherit; font-size: 13px; height: 40px; padding: 0 10px; border: 1px solid #d6dbe3; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+.uf select:disabled { background: #f6f7f9; color: var(--sub); }
+.uf-btn { height: 40px; padding: 0 22px; margin: 0; }
+.users-help { margin: 10px 0 0; font-size: 12px; color: var(--sub); }
+.users-table td, .users-table tbody th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt.roomy.users-table thead th:first-child { width: 30%; }
+.dt.roomy.users-table thead th:last-child { width: 150px; }
+.sel .primary { background: var(--navy); }
+.users-op { text-align: right; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.danger { border: 0; background: var(--red); color: #fff; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700; }
+@media (max-width: 760px) { .users-form { grid-template-columns: minmax(0, 1fr); } }

@@ -11,6 +11,8 @@ export interface RoleRule {
   metrics: string[];
   canSeeCost: boolean;
   allClients?: boolean;
+  /** 画面から閲覧者・編集者を追加・削除できる */
+  canManageUsers?: boolean;
 }
 
 export interface MetricContext {

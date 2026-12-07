@@ -6,6 +6,7 @@ import MultiSelect from './MultiSelect';
 import PeriodPicker from './PeriodPicker';
 import { InterviewerPage, JobTypePage, RecruitPage, StudentPage } from './pages';
 import RangeSlider from './RangeSlider';
+import UsersPage from './UsersPage';
 import { emptyFilters, type FilterState, type Options, toQuery } from './types';
 
 const PAGES = [
@@ -13,6 +14,7 @@ const PAGES = [
   { hash: 'interviewers', label: '面接官別分析', metric: 'interviewers' },
   { hash: 'jobs', label: '職種別分析', metric: 'jobTypes' },
   { hash: 'students', label: '学生別分析', metric: 'studentBands' },
+  { hash: 'users', label: 'ユーザー管理', metric: '' },
 ] as const;
 type PageHash = (typeof PAGES)[number]['hash'];
 
@@ -45,7 +47,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
     api<Options>(`/api/metrics/options?client=${encodeURIComponent(clientId)}`).then(setOpts).catch((e) => setError(e.message));
   }, [clientId]);
 
-  const pages = PAGES.filter((p) => me.metrics.includes(p.metric));
+  const pages = PAGES.filter((p) => (p.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(p.metric)));
   const current = pages.find((p) => p.hash === page) ? page : 'recruit';
   const q = toQuery(f, clientId);
   const activeCount = Object.values(f.values).reduce((n, l) => n + l.length, 0) + (f.from || f.to ? 1 : 0) + (f.devMin || f.devMax ? 1 : 0);
@@ -106,6 +108,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           </div>
         )}
 
+        {current !== 'users' && (
         <section className="filters" aria-label="絞り込み">
           <div className="filters-grid">
             {FILTER_ORDER.map((k) => {
@@ -146,12 +149,14 @@ export default function SelectionDashboard({ me }: { me: Me }) {
             </button>
           </div>
         </section>
+        )}
 
         <main key={current}>
           {current === 'recruit' && <RecruitPage q={q} onError={setError} />}
           {current === 'interviewers' && <InterviewerPage q={q} onError={setError} />}
           {current === 'jobs' && <JobTypePage q={q} onError={setError} />}
           {current === 'students' && <StudentPage q={q} onError={setError} />}
+          {current === 'users' && <UsersPage myEmail={me.email} />}
         </main>
 
       </div>

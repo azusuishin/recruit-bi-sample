@@ -12,9 +12,54 @@ export interface Viewer {
   email: string;
   role: string;
   clientId?: string;
+  /** パスワードで登録したが、メールの確認がまだ */
+  unverified?: boolean;
 }
 
-export type VerifyToken = (token: string) => Promise<Viewer>;
+/** ログインの証明そのものから分かること（権限はまだ決まっていない） */
+export interface TokenInfo {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  /** google.com／password など */
+  provider: string;
+  /** 以前の方式（Firebaseの権限の印）。あればこちらを優先する */
+  claimRole?: string;
+  claimClientId?: string;
+}
+
+export type VerifyToken = (token: string) => Promise<TokenInfo>;
+
+/** 画面から追加した閲覧者・編集者（メールアドレスごと）。GitHubには入れず、実データと同じ置き場に保存する */
+export interface UserEntry {
+  email: string;
+  role: string;
+  clientId?: string;
+  addedBy: string;
+  addedAt: string;
+}
+export interface UserStore {
+  list(): Promise<UserEntry[]>;
+  save(list: UserEntry[]): Promise<void>;
+}
+
+/** 誰が見ているかを決める：①権限の印 ②画面で追加した一覧（メール確認済みのみ） ③自社ドメインのGoogleアカウント */
+export async function resolveViewer(t: TokenInfo, store: UserStore, perms: Permissions): Promise<Viewer> {
+  const base = { uid: t.uid, email: t.email };
+  if (t.claimRole) return { ...base, role: t.claimRole, clientId: t.claimClientId };
+  const email = t.email.toLowerCase();
+  const entry = t.emailVerified ? (await store.list()).find((u) => u.email === email) : undefined;
+  if (entry && perms.roles[entry.role]) return { ...base, role: entry.role, clientId: entry.clientId };
+  const role = internalRole(perms, t.email, t.emailVerified, t.provider);
+  if (!role && !t.emailVerified && t.provider === 'password') return { ...base, role: '', unverified: true };
+  return { ...base, role };
+}
+
+/** メモリに持つ一覧（テスト・ローカル用） */
+export function memoryUserStore(initial: UserEntry[] = []): UserStore {
+  let list = [...initial];
+  return { list: async () => list, save: async (l) => void (list = [...l]) };
+}
 
 export interface Permissions {
   roles: Record<string, RoleRule>;
@@ -72,7 +117,7 @@ export function handleApi(
   }
 
   if (path === 'me') {
-    if (!role) return deny('権限が設定されていません');
+    if (!role) return deny(viewer.unverified ? 'メールアドレスの確認が済んでいません。届いた確認メールのリンクを開いてから、もう一度ログインしてください' : '権限が設定されていません');
     const ids = role.allClients ? Object.keys(clients) : viewer.clientId ? [viewer.clientId] : [];
     const list = ids
       .filter((id) => clients[id])
@@ -84,7 +129,15 @@ export function handleApi(
       });
     return {
       status: 200,
-      body: { email: viewer.email, role: viewer.role, roleLabel: role.label, metrics: role.metrics, canSeeCost: role.canSeeCost, clients: list },
+      body: {
+        email: viewer.email,
+        role: viewer.role,
+        roleLabel: role.label,
+        metrics: role.metrics,
+        canSeeCost: role.canSeeCost,
+        canManageUsers: !!role.canManageUsers,
+        clients: list,
+      },
     };
   }
 
@@ -121,4 +174,56 @@ export function handleApi(
 export function internalRole(perms: Permissions, email: string, emailVerified: boolean, provider: string): string {
   const domain = email.split('@')[1] ?? '';
   return emailVerified && provider === 'google.com' && (perms.internalDomains ?? []).includes(domain) ? 'admin' : '';
+}
+
+const EMAIL = /^[^\s@]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/;
+
+/**
+ * 閲覧者・編集者の一覧と追加・削除（編集者だけ）。
+ * GET users / POST users {email, role, clientId} / DELETE users?email=
+ */
+export async function handleUsers(
+  viewer: Viewer,
+  method: string,
+  query: Record<string, unknown>,
+  body: unknown,
+  store: UserStore,
+  data: DataSource,
+  perms: Permissions,
+): Promise<ApiResult> {
+  const role = perms.roles[viewer.role];
+  if (!role?.canManageUsers) return deny('閲覧者を管理する権限がありません');
+  const list = await store.list();
+  const roles = Object.entries(perms.roles).map(([key, r]) => ({ key, label: r.label, allClients: !!r.allClients }));
+  const clients = Object.entries(data.clients()).map(([id, c]) => ({ id, name: c.name }));
+  const view = (l: UserEntry[]) => ({ status: 200, body: { users: [...l].sort((a, b) => a.email.localeCompare(b.email)), roles, clients } });
+
+  if (method === 'GET') return view(list);
+
+  if (method === 'POST') {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+    const r = typeof b.role === 'string' ? b.role : '';
+    const clientId = typeof b.clientId === 'string' && b.clientId ? b.clientId : undefined;
+    if (!EMAIL.test(email)) return deny('メールアドレスの形が正しくありません', 400);
+    const rule = perms.roles[r];
+    if (!rule) return deny('権限の指定が正しくありません', 400);
+    if (!rule.allClients && (!clientId || !data.clients()[clientId])) return deny('会社を選んでください', 400);
+    const entry: UserEntry = { email, role: r, ...(rule.allClients ? {} : { clientId }), addedBy: viewer.email, addedAt: new Date().toISOString() };
+    const next = [...list.filter((u) => u.email !== email), entry];
+    await store.save(next);
+    console.log(JSON.stringify({ type: 'user_added', by: viewer.email, email, role: r, clientId }));
+    return view(next);
+  }
+
+  if (method === 'DELETE') {
+    const email = typeof query.email === 'string' ? query.email.toLowerCase() : '';
+    if (email === viewer.email.toLowerCase()) return deny('自分自身は削除できません', 400);
+    const next = list.filter((u) => u.email !== email);
+    if (next.length === list.length) return deny('その閲覧者は見つかりません', 404);
+    await store.save(next);
+    console.log(JSON.stringify({ type: 'user_removed', by: viewer.email, email }));
+    return view(next);
+  }
+  return deny('使えない操作です', 405);
 }

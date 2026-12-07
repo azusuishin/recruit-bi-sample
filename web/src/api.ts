@@ -11,12 +11,28 @@ export async function api<T>(path: string): Promise<T> {
   return body as T;
 }
 
+/** 閲覧者の追加・削除など、内容を変える操作 */
+export async function apiSend<T>(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('ログインしていません');
+  const token = await user.getIdToken();
+  const res = await fetch(path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? '保存に失敗しました');
+  return data as T;
+}
+
 export interface Me {
   email: string;
   role: string;
   roleLabel: string;
   metrics: string[];
   canSeeCost: boolean;
+  canManageUsers?: boolean;
   clients: { id: string; name: string; dashboard: 'monthly' | 'selection'; cohortLabel: string; months: string[] }[];
 }
 
