@@ -51,6 +51,11 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 4. GitHub Actionsで、テストに合格したものだけを自動で公開する
 5. 確認会で合意をもらい、顧客に公開する
 
+## 設計書
+
+- [docs/genetec-28.md](docs/genetec-28.md)：ゼネテック様 28卒の全体像
+- [docs/budget.md](docs/budget.md)：予算管理（設計・要件・仕様、未実装）
+
 ## 計算式のルール
 
 [docs/kpi-rules.md](docs/kpi-rules.md)。計算式を変えるときは、先に合意シートで顧客と合意してから直します。
