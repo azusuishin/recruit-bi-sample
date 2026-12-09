@@ -62,7 +62,9 @@
 1. かんりくんから候補者一覧をCSVで出力する
 2. `npm run import:kanrikun --workspace api -- --csv <CSV> --client genetec-28 --deviation <偏差値マスタ.csv>`
    → `api/data/private/`（GitHubに入らない場所）に、氏名なしの形で保存
-3. 本番では、このファイルをCloud Storageに置き、APIが読み取り専用で読む
+3. いまの本番（Cloudflare Workers）では、このファイルを KV（`recruit-bi-private`）の `genetec-28.json` に置く。入れ替えは森さん側で行う（元のCSVもそこにある）
+4. 将来の本番（Cloud Run）では、Cloud Storage に置き、APIが読み取り専用で読む
+5. プログラムの変更は `main` に入れれば自動で本番に出る。取り込み直しが要るのは、取り込み時に決めている値（取り込む列など）を変えたときだけ
 
 ## 6. ユーザー管理（画面から）
 

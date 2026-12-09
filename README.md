@@ -3,12 +3,27 @@
 選考の歩留まり・母集団形成を顧客企業ごとに見せる採用BIの、実際の技術で動くサンプルです。
 数字はすべて架空です。実データは絶対にこのリポジトリに入れないでください。
 
-| 部分 | 技術 | ローカル | 本番 |
-| --- | --- | --- | --- |
-| 画面 | React＋ECharts（`web/`） | Vite（http://localhost:5173） | Firebase Hosting |
-| API | Node.js＋Express（`api/`） | http://localhost:8080 | Cloud Run |
-| ログイン | Firebase Authentication（IDとパスワード） | Firebaseエミュレーター | Firebase Authentication |
-| データ | 集計済みJSON（`api/data/sample/`） | 同左 | BigQuery＋Dataform（毎朝集計） |
+## 最初に読むこと（本番の公開とデータ）
+
+| 知りたいこと | 答え |
+| --- | --- |
+| 本番のURL | https://recruit-bi.azu-rite.workers.dev/ （社内・顧客向け） |
+| 本番に出すには | `main` に入れるだけ。Cloudflare Workers Builds が自動で作り直して公開する |
+| 手で `wrangler deploy` する？ | しない。個人の Cloudflare アカウントでの公開や、Cloudflare への招待も不要 |
+| `web/.env` は要る？ | 公開には不要（接続情報は Cloudflare のビルドのコマンドで渡している）。手元の確認用に作る場合もコミットしない |
+| `main` に入れてよい人 | 森さん（編集者）。ほかの人はブランチで作業し、プルリクエストで確認を頼む |
+| 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`。GitHub には入れない |
+| 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
+| 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
+| 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒） |
+
+
+| 部分 | 技術 | ローカル | いまの本番（無料版） | 将来の本番 |
+| --- | --- | --- | --- | --- |
+| 画面 | React＋ECharts（`web/`） | Vite（http://localhost:5173） | Cloudflare Workers（`worker/`） | Firebase Hosting |
+| API | `api/src/core.ts`（共通） | Express（http://localhost:8080） | Cloudflare Workers（`worker/`） | Cloud Run |
+| ログイン | Firebase Authentication（Google・IDとパスワード） | Firebaseエミュレーター | Firebase Authentication | 同左 |
+| データ | 氏名なしの取り込み済みJSON | 架空データ（`api/data/sample/`） | Cloudflare KV | BigQuery＋Dataform |
 
 ## 守りの仕組み（ここを崩さないこと）
 
