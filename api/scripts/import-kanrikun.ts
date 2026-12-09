@@ -12,7 +12,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import type { Candidate } from '../src/selection.js';
+import { hiramekiOf, type Candidate } from '../src/selection.js';
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce<[string, string][]>((acc, a, i, all) => {
@@ -102,7 +102,6 @@ const C = {
   univGroup: col('大学群', '学校群'),
   referrer: col('紹介会社'),
   route: col('エントリー経路', '初回エントリー経路'),
-  hirameki: col('ひらめきテスト案内'),
   pastAccept: col('過去承諾学校（年度）', '過去承諾学校'),
 };
 // 「〇〇・到達日」の列 = 到達点
@@ -197,7 +196,6 @@ for (const r of body) {
   // 初回エントリー経路：紹介会社経由なら紹介会社名（担当者名の括弧書きは外す）、それ以外はエントリー経路
   const referrer = get(r, C.referrer).split(/[（(]/)[0].trim();
   const route = referrer || get(r, C.route);
-  const hiramekiReached = Object.keys(milestones).some((m) => m.startsWith('ひらめきテスト'));
   const schoolKey = norm(school).replace(/大学大学院$/, '大学');
   candidates.push({
     id: '',
@@ -213,7 +211,7 @@ for (const r of body) {
     firstEntryRoute: route,
     status: get(r, C.status),
     selectionState: get(r, C.selectionState) || '選考中',
-    hirameki: get(r, C.hirameki) || (hiramekiReached ? 'あり' : 'なし'),
+    hirameki: hiramekiOf(formula.hirameki, milestones),
     pastAccept: get(r, C.pastAccept) || pastAcceptMap.get(schoolKey)?.join(',') || 'なし',
     interviewer1: interviewer1 || undefined,
     jobType: get(r, C.jobType) || undefined,

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, parseFilters, progress } from '../src/selection.js';
+import { applyFilters, hiramekiOf, parseFilters, progress } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -115,4 +115,21 @@ test('職種別：達成率は 入社予定 ÷ 目標数、学生別：帯の合
     const s = (await get('/api/metrics/studentBands', 'g-manager')).body;
     const sum = s.groups.reduce((n: number, g: any) => n + (g.suppressed ? 0 : g.total), 0);
     assert.equal(sum + s.noDeviation, s.overall.total);
+  }));
+
+test('ひらめきテスト案内：「ひらめきテスト未受検」に着いたことがある人だけが「案内済み」', () => {
+  const p = jsonDataSource().selection('genetec-28')!;
+  const rule = p.data.formula.hirameki!;
+  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }), '案内済み');
+  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト合格: '2026-06-10' }), '未案内');
+  for (const c of p.data.candidates) assert.equal(c.hirameki, hiramekiOf(rule, c.milestones), c.id);
+});
+
+test('職種は 組み込みエンジニア(ソフト)・組み込みエンジニア(ハード) の2つ', () =>
+  withServer(async (get) => {
+    const j = (await get('/api/metrics/jobTypes', 'g-manager')).body;
+    assert.deepEqual(
+      j.groups.map((g: any) => g.name),
+      ['組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)'],
+    );
   }));

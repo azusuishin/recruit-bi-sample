@@ -3,9 +3,11 @@
  * 形はかんりくんの出力を取り込んだ後と同じ。実在の人物・学校とは関係ない。
  *   npm run sample:selection --workspace api
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Candidate } from '../src/selection.js';
+import { hiramekiOf, type Candidate } from '../src/selection.js';
+
+const formula = JSON.parse(readFileSync(path.resolve(process.cwd(), 'config/formulas/genetec-28.json'), 'utf8'));
 
 let seed = 28;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -90,7 +92,14 @@ for (const [month, count] of monthly) {
       status = st.reach;
     }
     if (milestones['最終面接合格']) milestones['内定'] = milestones['最終面接合格'];
-    const jobType = milestones['1次面接予約'] ? pick(['ソフトウェアエンジニア', 'ソフトウェアエンジニア', 'ソフトウェアエンジニア', 'ハードウェアエンジニア', '業務系エンジニア']) : undefined;
+    // ひらめきテストの案内：1次面接予約まで進んだ人と一部の人が、選考希望の後にフローで「ひらめきテスト未受検」を通る（架空）。
+    // 乱数を引く順番を変えると他の数字も変わるため、下の候補者の組み立ての中（元と同じ位置）で引く
+    const hiramekiField = () => {
+      const guided = milestones['1次面接予約'] || rnd() < 0.3;
+      if (guided && milestones['選考希望']) milestones['ひらめきテスト未受検'] = milestones['選考希望'];
+      return hiramekiOf(formula.hirameki, milestones);
+    };
+    const jobType = milestones['1次面接予約'] ? pick(['組み込みエンジニア(ソフト)', '組み込みエンジニア(ソフト)', '組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)', '組み込みエンジニア(ハード)']) : undefined;
     const interviewer1 = milestones['1次面接合格'] || milestones['1次面接不合格'] ? pick(['面接官A', '面接官B', '面接官C', '面接官D', '面接官E']) : undefined;
     const stopped = ['1次面接不合格', '2次面接不合格', '最終面接不合格'].some((m) => milestones[m]);
     const declined = ['説明会不参加', '選考非希望', '1次面接不参加', '2次面接不参加', '最終面接不参加'].some((m) => milestones[m]);
@@ -107,7 +116,7 @@ for (const [month, count] of monthly) {
       firstEntryClass: c.cls,
       firstEntryRoute: pick(c.routes),
       status,
-      hirameki: milestones['1次面接予約'] || rnd() < 0.3 ? 'あり' : 'なし',
+      hirameki: hiramekiField(),
       selectionState: milestones['内定承諾'] ? '内定承諾' : stopped ? '不合格' : declined ? '選考辞退' : '選考中',
       interviewer1,
       jobType,
@@ -118,5 +127,5 @@ for (const [month, count] of monthly) {
 }
 
 const out = path.resolve(process.cwd(), 'data/sample/genetec-28.json');
-writeFileSync(out, JSON.stringify({ asOf, sampleData: true, targets: { ソフトウェアエンジニア: 24, ハードウェアエンジニア: 3, 業務系エンジニア: 2 }, candidates }) + '\n');
+writeFileSync(out, JSON.stringify({ asOf, sampleData: true, targets: { '組み込みエンジニア(ソフト)': 24, '組み込みエンジニア(ハード)': 5 }, candidates }) + '\n');
 console.log(`架空の候補者 ${candidates.length}人 → ${out}`);
