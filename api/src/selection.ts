@@ -21,7 +21,7 @@ export interface Candidate {
   status: string;
   /** 選考状況：選考中／不合格／選考辞退／内定承諾 */
   selectionState?: string;
-  /** ひらめきテスト案内：案内済み／未案内（計算式ファイルの hirameki で決める） */
+  /** ひらめきテスト案内：あり／なし（計算式ファイルの hirameki で決める） */
   hirameki: string;
   pastAccept: string;
   /** 1次面接官 */
@@ -47,13 +47,13 @@ export interface Formula {
 }
 
 export interface HiramekiRule {
-  /** この到達点のどれかに着いたことがあれば「案内済み」 */
+  /** この到達点のどれかに着いたことがあればguided（あり） */
   guidedIf: string[];
   guided: string;
   notGuided: string;
 }
 
-/** ひらめきテスト案内：決められた到達点に着いたことがあれば「案内済み」、無ければ「未案内」 */
+/** ひらめきテスト案内：決められた到達点に着いたことがあればguided（あり）、無ければ notGuided（なし） */
 export function hiramekiOf(rule: HiramekiRule, milestones: Record<string, string>): string {
   return rule.guidedIf.some((m) => milestones[m]) ? rule.guided : rule.notGuided;
 }

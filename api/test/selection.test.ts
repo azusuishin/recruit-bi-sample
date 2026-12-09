@@ -117,11 +117,11 @@ test('職種別：達成率は 入社予定 ÷ 目標数、学生別：帯の合
     assert.equal(sum + s.noDeviation, s.overall.total);
   }));
 
-test('ひらめきテスト案内：「ひらめきテスト未受検」に着いたことがある人だけが「案内済み」', () => {
+test('ひらめきテスト案内：「ひらめきテスト未受検」に着いたことがある人だけが「あり」', () => {
   const p = jsonDataSource().selection('genetec-28')!;
   const rule = p.data.formula.hirameki!;
-  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }), '案内済み');
-  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト合格: '2026-06-10' }), '未案内');
+  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }), 'あり');
+  assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト合格: '2026-06-10' }), 'なし');
   for (const c of p.data.candidates) assert.equal(c.hirameki, hiramekiOf(rule, c.milestones), c.id);
 });
 
