@@ -59,6 +59,12 @@ npx firebase deploy --only hosting
 
 ## 社内用URL（無料版）：Cloudflare Workers
 
+**ふだんの公開は `main` に入れるだけです。** Cloudflare Workers Builds が GitHub の `main` を見ていて、変更が入ると自動で作り直して公開します（森さんの会社アカウント azu-rite に設定済み）。下のコマンドは最初の1回の準備の記録で、ふだんは実行しません。個人の Cloudflare アカウントで実行すると、本番とは別の画面ができるだけです。
+
+- ビルドのコマンド：`npm ci && VITE_FIREBASE_API_KEY=... VITE_FIREBASE_AUTH_DOMAIN=azu-recruit-bi.firebaseapp.com VITE_FIREBASE_PROJECT_ID=azu-recruit-bi npm run build --workspace web`
+- 公開のコマンド：`npx wrangler deploy --config worker/wrangler.jsonc`
+- 実データ（KV）の入れ替えは、ダッシュボードの Workers KV › `recruit-bi-private` から森さん側で行う
+
 請求先の承認が下りるまでの間、画面とAPIを Cloudflare Workers の無料プランで出す。ログインは Firebase（無料プラン）。
 APIの判断（誰に・どの会社の・どの数字を返すか）は `api/src/core.ts` で Cloud Run 版と共通。
 

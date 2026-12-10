@@ -11,6 +11,17 @@
 - 実データ、氏名・連絡先・メールアドレスなどの個人情報、接続用パスワードや鍵をコミットしない
 - 変更後は `npm test` と `npm run build` が通ることを確認する
 
+## 本番の公開とデータ（作業の前に必ず読むこと）
+
+- 本番 https://recruit-bi.azu-rite.workers.dev/ は、GitHub の `main` に変更が入ると Cloudflare Workers Builds が自動で作り直して公開する。Cloudflare の設定は森さんの会社アカウント（azu-rite）にある
+- 公開のために `wrangler login`・`wrangler deploy` を実行しない。個人の Cloudflare アカウントで公開しない。Cloudflare への招待も頼まない
+- Firebase の接続情報は Cloudflare のビルドのコマンドで渡している。公開のために `web/.env` を作る必要はない（手元の確認用に作るのはよいが、コミットしない）
+- `main` に入れると数分で顧客にも見える。作業はブランチで行い、プルリクエストを作って森さんの確認を受けてから `main` に入れる。自分でマージしない
+- 本番の実データは Cloudflare の KV（`recruit-bi-private`）にある：`clients.json`・`<会社ID>.json`・`users.json`。取り込み（`npm run import:kanrikun`）と KV の入れ替えは森さん側で行う。実データ・CSV を手元やチャットにコピーしない
+- 手元（localhost）は架空のサンプルデータで動く。本番と数字が違うのは正常
+- 計算は、できるだけ「表示するときに API で決める」形にする（取り込み時に決めると、変えるたびに実データの取り込み直しが要るため）
+- コミットの作成者は作業した本人にする（`git config` はこのリポジトリの中だけで設定し、`--global` は使わない）
+
 ## 文章
 
 - 画面の文言とドキュメントは日本語。専門用語はできるだけ平易に言い換える
