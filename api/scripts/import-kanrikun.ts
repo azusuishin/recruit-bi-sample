@@ -104,8 +104,10 @@ const C = {
   route: col('エントリー経路', '初回エントリー経路'),
   pastAccept: col('過去承諾学校（年度）', '過去承諾学校'),
 };
-// 希望職種の列（かんりくんでは面接ごとに「希望職種（人事のみ記載）」が並ぶ）。並び順＝選考の早い順として全部読む
-const jobTypeCols = header.map((h, i) => ({ h, i })).filter(({ h }) => h.includes('希望職種')).map(({ i }) => i);
+// 希望職種の列（かんりくんでは面接ごとに「希望職種（人事のみ記載）」が並ぶ。1次・2次・最終…の順）。並び順＝選考の早い順として全部読む
+// 名前が完全に一致する列だけを使う（「…コメント」の列や、学生が書く「希望職種」の列は使わない）
+const JOB_TYPE_COL = '希望職種（人事のみ記載）';
+const jobTypeCols = header.map((h, i) => ({ h, i })).filter(({ h }) => h === JOB_TYPE_COL).map(({ i }) => i);
 if (jobTypeCols.length === 0 && C.jobType >= 0) jobTypeCols.push(C.jobType);
 // 列の並びを確かめるため、見出しの名前だけをログに出す（上の行に区分名があれば一緒に出す。学生の値は出さない）
 const groupRow = headerAt > 0 ? rows[headerAt - 1] : [];
