@@ -12,7 +12,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { hiramekiOf, type Candidate } from '../src/selection.js';
+import { hiramekiOf, latestJobType, type Candidate } from '../src/selection.js';
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce<[string, string][]>((acc, a, i, all) => {
@@ -104,6 +104,15 @@ const C = {
   route: col('エントリー経路', '初回エントリー経路'),
   pastAccept: col('過去承諾学校（年度）', '過去承諾学校'),
 };
+// 希望職種の列（かんりくんでは面接ごとに「希望職種（人事のみ記載）」が並ぶ）。並び順＝選考の早い順として全部読む
+const jobTypeCols = header.map((h, i) => ({ h, i })).filter(({ h }) => h.includes('希望職種')).map(({ i }) => i);
+if (jobTypeCols.length === 0 && C.jobType >= 0) jobTypeCols.push(C.jobType);
+// 列の並びを確かめるため、見出しの名前だけをログに出す（上の行に区分名があれば一緒に出す。学生の値は出さない）
+const groupRow = headerAt > 0 ? rows[headerAt - 1] : [];
+console.log(
+  `希望職種の列: ${jobTypeCols.map((i) => `${i + 1}列目「${rows[headerAt][i]}」${groupRow[i] ? `（区分「${groupRow[i]}」）` : ''}`).join('、') || 'なし'}`,
+);
+
 // 「〇〇・到達日」の列 = 到達点
 const milestoneCols = header
   .map((h, i) => ({ name: h.endsWith('・到達日') ? h.slice(0, -'・到達日'.length) : '', i }))
@@ -214,7 +223,8 @@ for (const r of body) {
     hirameki: hiramekiOf(formula.hirameki, milestones),
     pastAccept: get(r, C.pastAccept) || pastAcceptMap.get(schoolKey)?.join(',') || 'なし',
     interviewer1: interviewer1 || undefined,
-    jobType: get(r, C.jobType) || undefined,
+    jobType: latestJobType(jobTypeCols.map((i) => get(r, i))),
+    jobTypeHistory: jobTypeCols.length > 1 ? jobTypeCols.map((i) => get(r, i)) : undefined,
     milestones,
   });
 }

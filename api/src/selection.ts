@@ -26,8 +26,13 @@ export interface Candidate {
   pastAccept: string;
   /** 1次面接官 */
   interviewer1?: string;
-  /** 希望職種（1次面接時） */
+  /** 希望職種。jobTypeHistory があるときは、表示時にその中の一番新しいものに決め直す */
   jobType?: string;
+  /**
+   * 面接ごとの希望職種（かんりくんの「希望職種（人事のみ記載）」の列を、並び順＝選考の早い順に並べたもの。空欄も含む）
+   * 例：1次・2次・最終の3列なら ['組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)', '']
+   */
+  jobTypeHistory?: string[];
   /** 到達点の名前 → 到達日（YYYY-MM-DD） */
   milestones: Record<string, string>;
 }
@@ -56,6 +61,16 @@ export interface HiramekiRule {
 /** ひらめきテスト案内：決められた到達点に着いたことがあればguided（あり）、無ければ notGuided（なし） */
 export function hiramekiOf(rule: HiramekiRule, milestones: Record<string, string>): string {
   return rule.guidedIf.some((m) => milestones[m]) ? rule.guided : rule.notGuided;
+}
+
+/** 面接ごとの希望職種のうち、一番新しい（一番後ろの、空欄でない）もの。2次面接まで進んだ人は2次の希望職種になる */
+export function latestJobType(history: string[] | undefined): string | undefined {
+  if (!history) return undefined;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const v = (history[i] ?? '').trim();
+    if (v) return v;
+  }
+  return undefined;
 }
 
 export interface SelectionData {
@@ -137,9 +152,12 @@ export function prepare(data: SelectionData): Prepared {
   // ひらめきテスト案内は、データに入っている値ではなく、到達日から表示時に決め直す
   // （取り込み直しをしなくても、計算式ファイルの hirameki の決め方がそのまま効くように）
   const rule = data.formula.hirameki;
-  const candidates = rule
-    ? data.candidates.map((c) => ({ ...c, hirameki: hiramekiOf(rule, c.milestones) }))
-    : data.candidates;
+  // 希望職種は、面接ごとの列があれば一番新しい面接のものにする（表示時に決めるので、決め方を変えても取り込み直しは要らない）
+  const candidates = data.candidates.map((c) => ({
+    ...c,
+    hirameki: rule ? hiramekiOf(rule, c.milestones) : c.hirameki,
+    jobType: c.jobTypeHistory ? latestJobType(c.jobTypeHistory) : c.jobType,
+  }));
   const rows = candidates.map((c) => {
     const reached = new Set<string>();
     // 後ろの段階に着いていれば、前の段階も通ったものとして数える
