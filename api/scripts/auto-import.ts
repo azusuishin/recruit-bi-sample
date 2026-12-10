@@ -93,12 +93,13 @@ async function main() {
     const next = JSON.parse(body) as { asOf: string; candidates: unknown[] };
     console.log(`新しいデータ：${next.candidates.length}人（データ基準日 ${next.asOf}）`);
 
-    if (!upload) {
+    const hasKv = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+    if (!upload && !hasKv) {
       console.log('確認だけのため、KV は書き換えていません（置くときは --upload）');
       return;
     }
 
-    // 3. KV に置く。人数が0人や大きく減るときは止める
+    // 3. いまの本番の人数を読む（確認だけのときも、鍵があれば読むだけ行う＝鍵が使えるかの確認になる）
     const kv: KvTarget = {
       accountId: need('CLOUDFLARE_ACCOUNT_ID'),
       token: need('CLOUDFLARE_API_TOKEN'),
@@ -110,6 +111,13 @@ async function main() {
     const currentCount = current?.candidates?.length ?? null;
     console.log(`いまの本番：${currentCount ?? 'なし'}人（データ基準日 ${current?.asOf ?? '-'}）`);
     const problem = checkBeforeUpload(next.candidates.length, currentCount);
+    if (!upload) {
+      if (problem) console.log(`注意：${problem}。このまま置くと止まります`);
+      console.log('確認だけのため、KV は書き換えていません（Cloudflare の鍵で本番を読めることは確かめました）');
+      return;
+    }
+
+    // 4. KV に置く。人数が0人や大きく減るときは止める
     if (problem && !flag('force')) throw new Error(`${problem}。入力シートを確かめてください（それでも置くなら --force）`);
     await putKv(kv, key, body);
     console.log(`KV の「${key}」を置き換えました。本番の画面は次に開いたときから新しい数字になります`);
