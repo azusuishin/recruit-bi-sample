@@ -10,6 +10,7 @@
     "start": "node dist/src/server.js",
     "sample:selection": "tsx scripts/make-sample-selection.ts",
     "import:kanrikun": "tsx scripts/import-kanrikun.ts",
+    "auto-import": "tsx scripts/auto-import.ts",
     "set-viewer": "tsx scripts/set-viewer.ts"
   },
   "dependencies": {
