@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, hiramekiOf, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
+import { applyFilters, hiramekiOf, latestJobType, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -143,6 +143,26 @@ test('ひらめきテスト案内（表示時の判定）：「未受検」の�
 test('ひらめきテスト案内（表示時の判定）：データの値が逆でも、到達日で決まる', () => {
   assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }, 'なし'), 'あり');
   assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01' }, 'あり'), 'なし');
+});
+
+function jobTypeAfterPrepare(jobTypeHistory: string[] | undefined, stored?: string): string | undefined {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const c = { ...base.candidates[0], jobType: stored, jobTypeHistory };
+  return prepare({ ...base, candidates: [c] } as SelectionData).data.candidates[0].jobType;
+}
+
+test('希望職種：面接ごとの列のうち、一番新しい（後ろの）空欄でないものを使う', () => {
+  assert.equal(latestJobType(['組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)', '']), '組み込みエンジニア(ハード)', '2次まで進んだ人は2次の希望職種');
+  assert.equal(latestJobType(['組み込みエンジニア(ソフト)', '', '']), '組み込みエンジニア(ソフト)', '1次だけの人は1次の希望職種');
+  assert.equal(latestJobType(['', '', '']), undefined, 'どこにも無ければ職種なし');
+  assert.equal(latestJobType([' 組み込みエンジニア(ハード) ']), '組み込みエンジニア(ハード)', '前後の空白は外す');
+  assert.equal(latestJobType(undefined), undefined);
+});
+
+test('希望職種（表示時の判定）：面接ごとの列があれば、データの jobType より一番新しい面接のものを使う', () => {
+  assert.equal(jobTypeAfterPrepare(['組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)'], '組み込みエンジニア(ソフト)'), '組み込みエンジニア(ハード)');
+  assert.equal(jobTypeAfterPrepare(['', ''], '組み込みエンジニア(ソフト)'), undefined);
+  assert.equal(jobTypeAfterPrepare(undefined, '組み込みエンジニア(ソフト)'), '組み込みエンジニア(ソフト)', '面接ごとの列が無い古いデータは、そのまま使う');
 });
 
 test('職種は 組み込みエンジニア(ソフト)・組み込みエンジニア(ハード) の2つ', () =>
