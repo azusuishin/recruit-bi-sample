@@ -1,0 +1,17 @@
+{
+  "_説明": "かんりくんの自動取り込み（.github/workflows/auto-import.yml）の設定。入力シートのどのタブを、取り込み処理のどの指定（--csv など）に渡すか。シートのIDや鍵はここに書かず、GitHub の Secrets に入れる",
+  "kvNamespaceId": "2846d0e96e3d4d2fa21c1bfaa02fcd5e",
+  "clients": {
+    "genetec-28": {
+      "required": ["csv"],
+      "tabs": {
+        "csv": "かんりくん貼り付け",
+        "deviation": "偏差値マスタ_出力結果",
+        "targets": "職種別目標",
+        "class-rules": "初回エントリー分類",
+        "past-accept": "過去承諾学校",
+        "univ-overrides": "大学群の追加・修正"
+      }
+    }
+  }
+}
