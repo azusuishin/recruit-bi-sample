@@ -1,14 +1,17 @@
 /**
  * かんりくんの自動取り込み：入力シートを読む → 取り込み処理（import-kanrikun）で氏名などを外す → Cloudflare の KV に置く。
- * GitHub Actions（.github/workflows/auto-import.yml）から動かす。
+ * 非公開リポジトリ azusuishin/recruit-bi-import の GitHub Actions から動かす（鍵はそちらにだけ置く）。
  *
  * 使い方:
- *   npm run auto-import --workspace api -- --client genetec-28            … 確認だけ（KV は書き換えない）
- *   npm run auto-import --workspace api -- --client genetec-28 --upload   … KV の <会社ID>.json を置き換える
+ *   npx tsx scripts/auto-import.ts --client genetec-28                              … 確認だけ（KV は書き換えない）
+ *   npx tsx scripts/auto-import.ts --client genetec-28 --upload                     … KV の <会社ID>.json を置き換える
+ *   npx tsx scripts/auto-import.ts --client genetec-28 --kanrikun-csv <ファイル>    … かんりくんの一覧はファイルから読む
+ *     （非公開リポジトリ azusuishin/recruit-bi-import が、かんりくんから直接ダウンロードして渡す）
  *
  * 必要な Secrets（環境変数）:
  *   GOOGLE_SERVICE_ACCOUNT_JSON … 入力シートを共有したサービスアカウントの鍵（JSON）
  *   INPUT_SHEET_ID              … 入力シートのID（URLの /d/ と /edit の間）
+ *     ↑ --kanrikun-csv のときは無くても動く（目標数・偏差値マスタなどのタブは使わない）
  *   CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN … --upload のときだけ。KV の編集だけを許したトークン
  *
  * 守ること:
@@ -49,15 +52,26 @@ async function main() {
   const client = config.clients?.[clientId];
   if (!client) throw new Error(`config/auto-import.json に「${clientId}」の設定がありません`);
 
-  const sa = JSON.parse(need('GOOGLE_SERVICE_ACCOUNT_JSON')) as ServiceAccount;
-  const sheetId = need('INPUT_SHEET_ID');
-  const token = await getAccessToken(sa);
+  const kanrikunCsv = opt('kanrikun-csv');
+  const hasSheet = Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON && process.env.INPUT_SHEET_ID);
+  if (!kanrikunCsv && !hasSheet) need('GOOGLE_SERVICE_ACCOUNT_JSON');
 
   const work = mkdtempSync(path.join(tmpdir(), 'auto-import-'));
   try {
-    // 1. 入力シートのタブを CSV にする
+    // 1. かんりくんの一覧（ファイルで渡されたらそれを使う）と、入力シートのタブを CSV にする
     const importArgs = ['--client', clientId];
+    if (kanrikunCsv) {
+      importArgs.push('--csv', path.resolve(kanrikunCsv));
+      console.log('- かんりくんの一覧：渡されたファイルを使う');
+    }
+    const token = hasSheet ? await getAccessToken(JSON.parse(need('GOOGLE_SERVICE_ACCOUNT_JSON')) as ServiceAccount) : '';
+    const sheetId = process.env.INPUT_SHEET_ID ?? '';
     for (const [arg, tab] of Object.entries(client.tabs as Record<string, string>)) {
+      if (arg === 'csv' && kanrikunCsv) continue;
+      if (!hasSheet) {
+        console.log(`- タブ「${tab}」：入力シートの鍵が無いので使わない`);
+        continue;
+      }
       const rows = await fetchTab(sheetId, tab, token);
       if (rows === null) {
         if ((client.required as string[]).includes(arg)) throw new Error(`入力シートにタブ「${tab}」がありません`);
