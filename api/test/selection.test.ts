@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, hiramekiOf, parseFilters, progress } from '../src/selection.js';
+import { applyFilters, hiramekiOf, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -123,6 +123,26 @@ test('ひらめきテスト案内：「ひらめきテスト未受検」に着�
   assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }), 'あり');
   assert.equal(hiramekiOf(rule, { エントリー: '2026-06-01', ひらめきテスト合格: '2026-06-10' }), 'なし');
   for (const c of p.data.candidates) assert.equal(c.hirameki, hiramekiOf(rule, c.milestones), c.id);
+});
+
+function hiramekiAfterPrepare(milestones: Record<string, string>, storedValue: string): string {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const c = { ...base.candidates[0], milestones, hirameki: storedValue };
+  const data: SelectionData = { ...base, candidates: [c] };
+  return prepare(data).data.candidates[0].hirameki;
+}
+
+test('ひらめきテスト案内（表示時の判定）：「未受検」の到達日がある人は「あり」', () => {
+  assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }, 'あり'), 'あり');
+});
+
+test('ひらめきテスト案内（表示時の判定）：「未受検」の到達日がない人は「なし」', () => {
+  assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01' }, 'なし'), 'なし');
+});
+
+test('ひらめきテスト案内（表示時の判定）：データの値が逆でも、到達日で決まる', () => {
+  assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01', ひらめきテスト未受検: '2026-06-10' }, 'なし'), 'あり');
+  assert.equal(hiramekiAfterPrepare({ エントリー: '2026-06-01' }, 'あり'), 'なし');
 });
 
 test('職種は 組み込みエンジニア(ソフト)・組み込みエンジニア(ハード) の2つ', () =>

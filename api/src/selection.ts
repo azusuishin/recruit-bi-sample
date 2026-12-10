@@ -21,7 +21,7 @@ export interface Candidate {
   status: string;
   /** 選考状況：選考中／不合格／選考辞退／内定承諾 */
   selectionState?: string;
-  /** ひらめきテスト案内：あり／なし（計算式ファイルの hirameki で決める） */
+  /** ひらめきテスト案内：あり／なし（表示時に、計算式ファイルの hirameki と到達日で決め直す） */
   hirameki: string;
   pastAccept: string;
   /** 1次面接官 */
@@ -134,7 +134,13 @@ interface Row {
 export function prepare(data: SelectionData): Prepared {
   const { stages, deviationBands } = data.formula;
   const threshold = data.formula.dev52?.threshold ?? 52;
-  const rows = data.candidates.map((c) => {
+  // ひらめきテスト案内は、データに入っている値ではなく、到達日から表示時に決め直す
+  // （取り込み直しをしなくても、計算式ファイルの hirameki の決め方がそのまま効くように）
+  const rule = data.formula.hirameki;
+  const candidates = rule
+    ? data.candidates.map((c) => ({ ...c, hirameki: hiramekiOf(rule, c.milestones) }))
+    : data.candidates;
+  const rows = candidates.map((c) => {
     const reached = new Set<string>();
     // 後ろの段階に着いていれば、前の段階も通ったものとして数える
     let later = false;
@@ -149,7 +155,7 @@ export function prepare(data: SelectionData): Prepared {
     const selectionState = reached.has('accepted') ? '内定承諾' : c.selectionState || '選考中';
     return { c, reached, devBand: bandOf(c.deviation, deviationBands), dev52, entryMonth: c.entryDate.slice(0, 7), selectionState };
   });
-  return { data, rows };
+  return { data: { ...data, candidates }, rows };
 }
 
 function inBand(dev: number | null, b: Band): boolean {
