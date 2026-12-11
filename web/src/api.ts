@@ -1,14 +1,28 @@
 import { auth } from './firebase';
 
-/** 画面はAPIに「指標名と月」だけを送り、グラフ1つ分の数字を受け取る */
+/**
+ * 画面はAPIに「指標名と月」だけを送り、グラフ1つ分の数字を受け取る。
+ * サーバー側の一時的な失敗（計算時間の上限・通信の切れ）のときだけ、少し待って1回やり直す。
+ * 権限がない・入力が正しくないなど（400番台）はやり直さない。
+ */
 export async function api<T>(path: string): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new Error('ログインしていません');
-  const token = await user.getIdToken();
-  const res = await fetch(path, { headers: { authorization: `Bearer ${token}` } });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? '読み込みに失敗しました');
-  return body as T;
+  for (let attempt = 0; ; attempt++) {
+    const token = await user.getIdToken();
+    let res: Response | null = null;
+    let body: { error?: string } | null = null;
+    try {
+      res = await fetch(path, { headers: { authorization: `Bearer ${token}` } });
+      body = await res.json().catch(() => null);
+    } catch {
+      res = null;
+    }
+    const temporary = !res || res.status >= 500 || body === null;
+    if (res && res.ok && body !== null) return body as T;
+    if (!temporary || attempt >= 1) throw new Error(body?.error ?? '読み込みに失敗しました');
+    await new Promise((r) => setTimeout(r, 800));
+  }
 }
 
 /** 閲覧者の追加・削除など、内容を変える操作 */

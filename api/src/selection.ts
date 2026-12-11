@@ -148,18 +148,58 @@ export function parseFilters(q: Record<string, unknown>): Filters {
   };
 }
 
-/** 読み込み時に1回だけ、候補者ごとに「どの段階まで進んだか」を決めておく */
+/**
+ * 読み込み時に1回だけ、候補者ごとに「どの段階まで進んだか」と絞り込み用の値を決めておく。
+ * 計算時間を短くするため（Cloudflare の無料プランは1回の計算時間が短い）、
+ * 段階は数値の印（ビット）で持ち、人数は候補者を1回なめるだけで数える。
+ */
 export interface Prepared {
   data: SelectionData;
   rows: Row[];
+  /** 段階の key → 印（ビット） */
+  stageBit: Record<string, number>;
 }
 interface Row {
   c: Candidate;
-  reached: Set<string>;
+  /** 着いた段階の印の合計（stages[i] に着いていれば 1 << i） */
+  mask: number;
   devBand: string;
   dev52: string;
   entryMonth: string;
   selectionState: string;
+  /** 絞り込み項目ごとの値（FILTER_DIMS と同じ並び） */
+  dims: string[];
+  /** 学生別分析の帯（formula.studentBands）に入っているかの印（i 番目の帯なら 1 << i） */
+  bands: number;
+}
+
+/** 段階 key に着いているか */
+function has(p: Prepared, r: Row, key: string): boolean {
+  const b = p.stageBit[key];
+  return b !== undefined && (r.mask & b) !== 0;
+}
+
+/** 段階ごとの人数を、候補者を1回なめるだけで数える（stages の並び） */
+function countStages(p: Prepared, rows: Row[]): number[] {
+  const n = p.data.formula.stages.length;
+  const counts = new Array<number>(n).fill(0);
+  for (const r of rows) {
+    let m = r.mask;
+    for (let i = 0; m !== 0 && i < n; i++, m >>>= 1) if (m & 1) counts[i]++;
+  }
+  return counts;
+}
+
+/** 値ごとにまとめる（最初に出てきた順） */
+function groupBy(rows: Row[], keyOf: (r: Row) => string): Map<string, Row[]> {
+  const m = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    const list = m.get(k);
+    if (list) list.push(r);
+    else m.set(k, [r]);
+  }
+  return m;
 }
 
 export function prepare(data: SelectionData): Prepared {
@@ -174,22 +214,32 @@ export function prepare(data: SelectionData): Prepared {
     hirameki: rule ? hiramekiOf(rule, c.milestones) : c.hirameki,
     jobType: normalizeJobType(c.jobTypeHistory ? latestJobType(c.jobTypeHistory) : c.jobType, data.formula.jobTypeKeywords),
   }));
+  if (stages.length > 31) throw new Error('段階が多すぎます（31まで）');
+  const stageBit: Record<string, number> = {};
+  stages.forEach((s, i) => (stageBit[s.key] = 1 << i));
   const rows = candidates.map((c) => {
-    const reached = new Set<string>();
     // 後ろの段階に着いていれば、前の段階も通ったものとして数える
+    let mask = 0;
     let later = false;
     for (let i = stages.length - 1; i >= 0; i--) {
       const s = stages[i];
       if (later || s.reachedBy.some((m) => c.milestones[m])) {
-        reached.add(s.key);
+        mask |= 1 << i;
         later = true;
       }
     }
     const dev52 = c.deviation === null ? '偏差値なし' : c.deviation >= threshold ? `${threshold}以上` : `${threshold}未満`;
-    const selectionState = reached.has('accepted') ? '内定承諾' : c.selectionState || '選考中';
-    return { c, reached, devBand: bandOf(c.deviation, deviationBands), dev52, entryMonth: c.entryDate.slice(0, 7), selectionState };
+    const accepted = stageBit.accepted !== undefined && (mask & stageBit.accepted) !== 0;
+    const selectionState = accepted ? '内定承諾' : c.selectionState || '選考中';
+    let bands = 0;
+    (data.formula.studentBands ?? []).forEach((b, i) => {
+      if (i < 31 && inBand(c.deviation, b)) bands |= 1 << i;
+    });
+    const row: Row = { c, mask, devBand: bandOf(c.deviation, deviationBands), dev52, entryMonth: c.entryDate.slice(0, 7), selectionState, dims: [], bands };
+    row.dims = FILTER_DIMS.map((d) => dimValue(row, d.key));
+    return row;
   });
-  return { data: { ...data, candidates }, rows };
+  return { data: { ...data, candidates }, rows, stageBit };
 }
 
 function inBand(dev: number | null, b: Band): boolean {
@@ -209,10 +259,13 @@ function dimValue(r: Row, key: DimKey): string {
   return (r.c[key] as string) || '（空欄）';
 }
 
+const DIM_INDEX = Object.fromEntries(FILTER_DIMS.map((d, i) => [d.key, i])) as Record<DimKey, number>;
+
 export function applyFilters(p: Prepared, f: Filters): Row[] {
+  const checks = (Object.entries(f.values) as [DimKey, string[]][]).map(([k, list]) => [DIM_INDEX[k], new Set(list)] as const);
   return p.rows.filter((r) => {
-    for (const [k, list] of Object.entries(f.values) as [DimKey, string[]][]) {
-      if (!list.includes(dimValue(r, k))) return false;
+    for (const [i, set] of checks) {
+      if (!set.has(r.dims[i])) return false;
     }
     if (f.from && r.c.entryDate < f.from) return false;
     if (f.to && r.c.entryDate > f.to) return false;
@@ -239,6 +292,19 @@ function monthsBetween(first: string, last: string): string[] {
   return out;
 }
 
+/** 最初のエントリー月からデータ基準日の月まで（データごとに1回だけ求める） */
+const monthsCache = new WeakMap<Prepared, string[]>();
+function monthsOf(p: Prepared): string[] {
+  let months = monthsCache.get(p);
+  if (!months) {
+    let first = '';
+    for (const r of p.rows) if (!first || r.entryMonth < first) first = r.entryMonth;
+    months = first ? monthsBetween(first, p.data.asOf.slice(0, 7)) : [];
+    monthsCache.set(p, months);
+  }
+  return months;
+}
+
 export interface SelectionCtx {
   p: Prepared;
   rows: Row[];
@@ -248,15 +314,17 @@ export interface SelectionCtx {
 
 /** 段階ごとの人数・通過率と、待ち人数（現在の選考段階がその状態の人） */
 function funnelOf(p: Prepared, rows: Row[]) {
-  const counts = p.data.formula.stages.map((s) => ({ key: s.key, label: s.label, count: rows.filter((r) => r.reached.has(s.key)).length }));
+  const n = countStages(p, rows);
+  const counts = p.data.formula.stages.map((s, i) => ({ key: s.key, label: s.label, count: n[i] }));
   const stages = counts.map((s, i) => ({ ...s, rateFromPrev: i === 0 ? null : rate(s.count, counts[i - 1].count) }));
-  const active = rows.filter((r) => r.selectionState === '選考中');
+  const byStatus = new Map<string, number>();
+  for (const r of rows) if (r.selectionState === '選考中') byStatus.set(r.c.status, (byStatus.get(r.c.status) ?? 0) + 1);
   const waiting = p.data.formula.waiting.map((w) => ({
     key: w.key,
     label: w.label,
     kind: w.kind,
     column: w.column,
-    count: active.filter((r) => w.statuses.includes(r.c.status)).length,
+    count: [...new Set(w.statuses)].reduce((sum, st) => sum + (byStatus.get(st) ?? 0), 0),
   }));
   return { total: rows.length, stages, waiting };
 }
@@ -273,8 +341,7 @@ export function progress({ p, rows, minCellSize }: SelectionCtx) {
 export function entryTrend({ p, rows, minCellSize }: SelectionCtx) {
   if (rows.length < minCellSize) return hidden(minCellSize);
   const asOf = p.data.asOf;
-  const allMonths = p.rows.map((r) => r.entryMonth).sort();
-  const months = allMonths.length ? monthsBetween(allMonths[0], asOf.slice(0, 7)) : [];
+  const months = monthsOf(p);
   const byMonth = new Map<string, number>();
   for (const r of rows) byMonth.set(r.entryMonth, (byMonth.get(r.entryMonth) ?? 0) + 1);
   const series = months.map((m) => ({ month: m, entries: byMonth.get(m) ?? 0 }));
@@ -283,8 +350,15 @@ export function entryTrend({ p, rows, minCellSize }: SelectionCtx) {
   const prevMonth = months.length > 1 ? months[months.length - 2] : '';
   const d = new Date(`${asOf}T00:00:00Z`);
   const ago = (n: number) => new Date(d.getTime() - n * 86400000).toISOString().slice(0, 10);
-  const last30 = rows.filter((r) => r.c.entryDate > ago(30) && r.c.entryDate <= asOf).length;
-  const prior30 = rows.filter((r) => r.c.entryDate > ago(60) && r.c.entryDate <= ago(30)).length;
+  const d30 = ago(30);
+  const d60 = ago(60);
+  let last30 = 0;
+  let prior30 = 0;
+  for (const r of rows) {
+    const e = r.c.entryDate;
+    if (e > d30 && e <= asOf) last30++;
+    else if (e > d60 && e <= d30) prior30++;
+  }
 
   const byClass = new Map<string, number>();
   for (const r of rows) byClass.set(r.c.firstEntryClass, (byClass.get(r.c.firstEntryClass) ?? 0) + 1);
@@ -307,13 +381,14 @@ const SEGMENT_KEYS = ['entry', 'seminarBooked', 'finalPassed', 'accepted'];
 /** セグメント分析：エントリー月別・初回エントリー分類別の主要段階と内定承諾率 */
 export function segments({ p, rows, minCellSize }: SelectionCtx) {
   if (rows.length < minCellSize) return hidden(minCellSize);
-  const labels = p.data.formula.stages.filter((s) => SEGMENT_KEYS.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
+  const stageList = p.data.formula.stages;
+  const labels = stageList.filter((s) => SEGMENT_KEYS.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
+  const idx = labels.map((l) => stageList.findIndex((s) => s.key === l.key));
   const group = (keyOf: (r: Row) => string) => {
-    const m = new Map<string, Row[]>();
-    for (const r of rows) m.set(keyOf(r), [...(m.get(keyOf(r)) ?? []), r]);
-    return [...m.entries()].map(([name, rs]) => {
+    return [...groupBy(rows, keyOf).entries()].map(([name, rs]) => {
       if (rs.length < minCellSize) return { name, suppressed: true as const };
-      const counts = Object.fromEntries(labels.map((l) => [l.key, rs.filter((r) => r.reached.has(l.key)).length]));
+      const n = countStages(p, rs);
+      const counts = Object.fromEntries(labels.map((l, i) => [l.key, n[idx[i]]]));
       return { name, suppressed: false as const, counts, acceptRate: rate(counts.accepted, counts.finalPassed) };
     });
   };
@@ -332,14 +407,15 @@ export function detail({ p, rows, minCellSize }: SelectionCtx) {
   const stages = p.data.formula.stages.map((s) => ({ key: s.key, label: s.label }));
   const make = (name: string, rs: Row[]) => {
     if (rs.length < minCellSize) return { name, suppressed: true as const };
-    const counts = stages.map((s) => rs.filter((r) => r.reached.has(s.key)).length);
+    const counts = countStages(p, rs);
     return { name, suppressed: false as const, counts, rates: counts.map((c, i) => (i === 0 ? null : rate(c, counts[i - 1]))) };
   };
-  const months = [...new Set(rows.map((r) => r.entryMonth))].sort();
+  const byMonth = groupBy(rows, (r) => r.entryMonth);
+  const months = [...byMonth.keys()].sort();
   return {
     suppressed: false,
     stages,
-    rows: months.map((m) => make(m, rows.filter((r) => r.entryMonth === m))),
+    rows: months.map((m) => make(m, byMonth.get(m)!)),
     total: make('総計', rows),
   };
 }
@@ -348,16 +424,18 @@ const AFTER_FIRST = ['first1Attended', 'first1Passed', 'second2Booked', 'second2
 
 /** 面接官別分析：1次面接官ごとの、1次参加以降の人数・通過率と、1次合格からの到達率 */
 export function interviewers({ p, rows, minCellSize }: SelectionCtx) {
-  const stages = p.data.formula.stages.filter((s) => AFTER_FIRST.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
-  const byName = new Map<string, Row[]>();
-  for (const r of rows) {
-    const name = r.c.interviewer1;
-    if (!name || !r.reached.has('first1Attended')) continue;
-    byName.set(name, [...(byName.get(name) ?? []), r]);
-  }
+  const stageList = p.data.formula.stages;
+  const stages = stageList.filter((s) => AFTER_FIRST.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
+  const idx = stages.map((st) => stageList.findIndex((s) => s.key === st.key));
+  const attended = rows.filter((r) => has(p, r, 'first1Attended'));
+  const byName = groupBy(
+    attended.filter((r) => !!r.c.interviewer1),
+    (r) => r.c.interviewer1!,
+  );
   const mk = (name: string, rs: Row[]) => {
     if (rs.length < minCellSize) return { name, suppressed: true as const };
-    const counts = stages.map((s) => rs.filter((r) => r.reached.has(s.key)).length);
+    const n = countStages(p, rs);
+    const counts = idx.map((i) => n[i]);
     const at = (k: string) => counts[stages.findIndex((s) => s.key === k)];
     return {
       name,
@@ -373,8 +451,7 @@ export function interviewers({ p, rows, minCellSize }: SelectionCtx) {
     };
   };
   const list = [...byName.entries()].map(([n, rs]) => mk(n, rs)).sort((a, b) => ('counts' in b ? b.counts![0] : 0) - ('counts' in a ? a.counts![0] : 0));
-  const all = rows.filter((r) => r.reached.has('first1Attended'));
-  return { suppressed: false, stages, rows: list, total: mk('全体', all), unassigned: all.filter((r) => !r.c.interviewer1).length };
+  return { suppressed: false, stages, rows: list, total: mk('全体', attended), unassigned: attended.filter((r) => !r.c.interviewer1).length };
 }
 
 /** 職種別分析：全体と職種ごとの進捗、目標数と達成率（入社予定 ÷ 目標数） */
@@ -392,7 +469,10 @@ export function jobTypes({ p, rows, minCellSize }: SelectionCtx) {
   return {
     suppressed: false,
     overall: mk('全体進捗', rows, sumTarget || null),
-    groups: names.map((n) => mk(n, rows.filter((r) => r.c.jobType === n), targets[n] ?? null)),
+    groups: (() => {
+      const byJob = groupBy(rows, (r) => r.c.jobType ?? '');
+      return names.map((n) => mk(n, byJob.get(n) ?? [], targets[n] ?? null));
+    })(),
     noJobType: rows.filter((r) => !r.c.jobType).length,
   };
 }
@@ -405,16 +485,25 @@ export function studentBands({ p, rows, minCellSize }: SelectionCtx) {
   return {
     suppressed: false,
     overall: mk('全体進捗', rows),
-    groups: bands.map((b) => mk(b.label, rows.filter((r) => inBand(r.c.deviation, b)))),
+    groups: bands.map((b, i) => mk(b.label, i < 31 ? rows.filter((r) => (r.bands & (1 << i)) !== 0) : rows.filter((r) => inBand(r.c.deviation, b)))),
     noDeviation: rows.filter((r) => r.c.deviation === null).length,
   };
 }
 
 /** 絞り込みの選択肢（件数つき）。少人数の値も選べるが、件数は伏せる。 */
-export function options({ p, minCellSize }: SelectionCtx) {
-  const dims = FILTER_DIMS.map((d) => {
+const optionsCache = new WeakMap<Prepared, Map<number, unknown>>();
+export function options(ctx: SelectionCtx) {
+  // 選択肢は絞り込みに関係なく同じなので、データと伏せる人数ごとに1回だけ作る
+  let byMin = optionsCache.get(ctx.p);
+  if (!byMin) optionsCache.set(ctx.p, (byMin = new Map()));
+  if (!byMin.has(ctx.minCellSize)) byMin.set(ctx.minCellSize, buildOptions(ctx));
+  return byMin.get(ctx.minCellSize);
+}
+
+function buildOptions({ p, minCellSize }: SelectionCtx) {
+  const dims = FILTER_DIMS.map((d, di) => {
     const m = new Map<string, number>();
-    for (const r of p.rows) m.set(dimValue(r, d.key), (m.get(dimValue(r, d.key)) ?? 0) + 1);
+    for (const r of p.rows) m.set(r.dims[di], (m.get(r.dims[di]) ?? 0) + 1);
     const values = [...m.entries()]
       .map(([value, count]) => ({ value, count: count < minCellSize ? null : count }))
       .sort((a, b) => (d.key === 'entryMonth' || d.key === 'pastAccept' ? a.value.localeCompare(b.value) : (b.count ?? 0) - (a.count ?? 0) || a.value.localeCompare(b.value)));
