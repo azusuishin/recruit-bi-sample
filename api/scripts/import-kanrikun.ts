@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { hiramekiOf, latestJobType, type Candidate } from '../src/selection.js';
+import { isNameColumn, isTestAccount, TEST_NAME_WORDS } from './lib/test-accounts.js';
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce<[string, string][]>((acc, a, i, all) => {
@@ -78,7 +79,14 @@ const rows = parseCsv(readText(args.csv)).filter((r) => r.some((c) => c.trim()))
 const headerAt = rows.findIndex((r) => r.map(norm).includes('ID') && r.map(norm).includes('現在の選考段階'));
 if (headerAt < 0) throw new Error('見出し行（ID・現在の選考段階）が見つかりません');
 const header = rows[headerAt].map(norm);
-const body = rows.slice(headerAt + 1);
+// 氏名に「テスト」などが入っている人（ダミーのアカウント）は数えない。氏名は判定にだけ使い、残さない
+const nameCols = header.map((h, i) => ({ h, i })).filter(({ h }) => isNameColumn(h)).map(({ i }) => i);
+if (nameCols.length === 0) console.warn('注意：氏名の列が見つからないため、テスト用アカウントを除けません');
+const allBody = rows.slice(headerAt + 1);
+const body = allBody.filter((r) => !isTestAccount(nameCols.map((i) => r[i] ?? '')));
+console.log(
+  `テスト用として除いた人：${allBody.length - body.length}人（氏名に「${TEST_NAME_WORDS.join('」「')}」が入っている人。見た列：${nameCols.map((i) => `「${rows[headerAt][i]}」`).join('') || 'なし'}）`,
+);
 
 const col = (...names: string[]) => {
   for (const n of names) {
@@ -118,7 +126,7 @@ console.log(
 // 希望職種の列ごとに、書かれている値の種類と人数だけを出す（職種名は個人を特定しない。学生とは結びつけない）
 const countValues = (i: number) => {
   const m = new Map<string, number>();
-  for (const r of rows.slice(headerAt + 1)) {
+  for (const r of body) {
     if (r.every((v) => !v)) continue;
     const v = (r[i] ?? '').trim() || '（空欄）';
     m.set(v, (m.get(v) ?? 0) + 1);
