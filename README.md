@@ -5,15 +5,17 @@
 
 ## 最初に読むこと（本番の公開とデータ）
 
+**引き継ぎを受けた人は、まず [docs/handover.md](docs/handover.md) を読んでください。** 全体の地図、誰が何を触れるか、変更の進め方がまとまっています。
+
 | 知りたいこと | 答え |
 | --- | --- |
 | 本番のURL | https://recruit-bi.azu-rite.workers.dev/ （社内・顧客向け） |
 | 本番に出すには | `main` に入れるだけ。Cloudflare Workers Builds が自動で作り直して公開する |
 | 手で `wrangler deploy` する？ | しない。個人の Cloudflare アカウントでの公開や、Cloudflare への招待も不要 |
 | `web/.env` は要る？ | 公開には不要（接続情報は Cloudflare のビルドのコマンドで渡している）。手元の確認用に作る場合もコミットしない |
-| `main` に入れてよい人 | 森さん（編集者）。ほかの人はブランチで作業し、プルリクエストで確認を頼む |
+| `main` に入れるには | ブランチで作業し、プルリクエストを作って、作った人以外が中身を見てからマージする |
 | 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`。GitHub には入れない |
-| 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
+| 実データの入れ替え（取り込み直し） | 非公開リポジトリ `azusuishin/recruit-bi-import` が毎朝6時に自動で行う。今すぐなら Actions から手で実行 |
 | 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
 | 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒） |
 
@@ -68,6 +70,9 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 
 ## 設計書
 
+- [docs/handover.md](docs/handover.md)：引き継ぎ（全体の地図・進め方・よくある作業）
+- [docs/auto-import.md](docs/auto-import.md)：かんりくんの自動取り込み
+- [docs/donuts-mid-data-flow.md](docs/donuts-mid-data-flow.md)：DONUTS様中途のいまのデータ連携（調査メモ、未実装）
 - [docs/genetec-28.md](docs/genetec-28.md)：ゼネテック様 28卒の全体像
 - [docs/budget.md](docs/budget.md)：予算管理（設計・要件・仕様、未実装）
 
