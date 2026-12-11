@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, hiramekiOf, latestJobType, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
+import { applyFilters, hiramekiOf, latestJobType, normalizeJobType, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -157,6 +157,18 @@ test('希望職種：面接ごとの列のうち、一番新しい（後ろの�
   assert.equal(latestJobType(['', '', '']), undefined, 'どこにも無ければ職種なし');
   assert.equal(latestJobType([' 組み込みエンジニア(ハード) ']), '組み込みエンジニア(ハード)', '前後の空白は外す');
   assert.equal(latestJobType(undefined), undefined);
+});
+
+test('希望職種：「ソフト」「ハード」を含む名前は、決まった2職種にまとめる', () => {
+  const rules = jsonDataSource().selection('genetec-28')!.data.formula.jobTypeKeywords;
+  assert.ok(rules && rules.length === 2, '計算式ファイルに jobTypeKeywords がある');
+  assert.equal(normalizeJobType('ソフトウェアエンジニア（組込み）', rules), '組み込みエンジニア(ソフト)');
+  assert.equal(normalizeJobType('ハードウェアエンジニア', rules), '組み込みエンジニア(ハード)');
+  assert.equal(normalizeJobType('組み込みエンジニア(ハード)', rules), '組み込みエンジニア(ハード)', '決まった名前はそのまま');
+  assert.equal(normalizeJobType('ソフト・ハード両方', rules), '組み込みエンジニア(ソフト)', '両方含むときは上の決まり（ソフト）');
+  assert.equal(normalizeJobType('営業', rules), '営業', 'どちらも含まなければ書かれたまま');
+  assert.equal(normalizeJobType(undefined, rules), undefined);
+  assert.equal(jobTypeAfterPrepare(['ソフトウェアエンジニア（組込み）', '']), '組み込みエンジニア(ソフト)', '表示時にもまとめる');
 });
 
 test('希望職種（表示時の判定）：面接ごとの列があれば、データの jobType より一番新しい面接のものを使う', () => {
