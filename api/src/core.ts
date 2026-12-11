@@ -4,7 +4,7 @@
  */
 import type { DataSource } from './data-core.js';
 import { METRICS, type RoleRule } from './metrics.js';
-import { applyFilters, parseFilters, SELECTION_METRICS } from './selection.js';
+import { applyFilters, type Filters, parseFilters, type Prepared, SELECTION_METRICS } from './selection.js';
 
 /** ログイン済みの証明（Firebase Authenticationのトークン）から分かる閲覧者の情報 */
 export interface Viewer {
@@ -162,7 +162,7 @@ export function handleApi(
     const filters = parseFilters(query);
     const minCellSize = role.allClients ? 0 : perms.minCellSize;
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
-    return { status: 200, body: SELECTION_METRICS[metric]({ p: selection, rows: applyFilters(selection, filters), minCellSize }) };
+    return { status: 200, body: cachedMetric(selection, metric, filters, minCellSize) };
   }
   if (!METRICS[metric]) return deny('この指標を見る権限がありません');
   const client = data.client(clientId)!;
@@ -172,6 +172,34 @@ export function handleApi(
   // 閲覧の記録（誰が・いつ・どの会社の・何を見たか）
   console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, month }));
   return { status: 200, body: METRICS[metric]({ client, info: clients[clientId], month, role, minCellSize: perms.minCellSize }) };
+}
+
+/**
+ * 同じデータ・同じ指標・同じ絞り込み・同じ伏せ方の答えは、しばらく取っておいて計算し直さない。
+ * データが読み直されると（Prepared が新しくなると）古い答えは自然に捨てられる。
+ * 答えは会社のデータごとに分けて持つので、ほかの会社の人に返ることはない。
+ */
+const answerCache = new WeakMap<Prepared, Map<string, unknown>>();
+const ANSWER_CACHE_MAX = 300;
+function cachedMetric(p: Prepared, metric: string, filters: Filters, minCellSize: number): unknown {
+  let cache = answerCache.get(p);
+  if (!cache) answerCache.set(p, (cache = new Map()));
+  const values = Object.fromEntries(
+    Object.entries(filters.values)
+      .map(([k, v]) => [k, [...(v ?? [])].sort()] as [string, string[]])
+      .sort((x, y) => x[0].localeCompare(y[0])),
+  );
+  const key = JSON.stringify([metric, minCellSize, values, filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+  if (cache.has(key)) {
+    const hit = cache.get(key);
+    cache.delete(key);
+    cache.set(key, hit); // 最近使ったものを後ろへ
+    return hit;
+  }
+  const body = SELECTION_METRICS[metric]({ p, rows: applyFilters(p, filters), minCellSize });
+  cache.set(key, body);
+  if (cache.size > ANSWER_CACHE_MAX) cache.delete(cache.keys().next().value!);
+  return body;
 }
 
 /** 自社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う */
