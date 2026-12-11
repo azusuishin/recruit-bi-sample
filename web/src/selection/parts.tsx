@@ -7,6 +7,25 @@ export const md = (d: string) => `${Number(d.slice(5, 7))}月${Number(d.slice(8)
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(v >= 99.95 || v === 0 ? 0 : 1)}%`);
 export const num = (n: number) => n.toLocaleString('ja-JP');
 
+/**
+ * 表の見出しを、きりの良いところでだけ折り返す。
+ * 「-」「→」の後ろと「（」の前で折り返してよいことにする（例：「アンケート-｜回答」「エントリー日｜（年、月）」）。
+ * 区切りの中（例：「（年、月）」）では折り返さない。
+ */
+export function HeadLabel({ text }: { text: string }) {
+  const parts = text.split(/(?<=[-→])|(?=（)/);
+  return (
+    <>
+      {parts.map((t, i) => (
+        <span key={i}>
+          {i > 0 && <wbr />}
+          <span className="head-part">{t}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** 赤い見出し帯つきの区画（元のBIと同じ見出しの形） */
 export function Section(p: { title: string; tone?: 'red' | 'navy' | 'teal'; note?: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -124,11 +143,13 @@ export function CountTable(p: {
         </colgroup>
         <thead>
           <tr>
-            <th>{p.head}</th>
+            <th>
+              <HeadLabel text={p.head} />
+            </th>
             {p.stages.map((s, i) =>
               p.kind === 'rates' && i === 0 ? null : (
                 <th key={s.key} className="num">
-                  {p.kind === 'rates' ? `Δ${s.label}率` : s.label}
+                  <HeadLabel text={p.kind === 'rates' ? `Δ${s.label}率` : s.label} />
                 </th>
               ),
             )}

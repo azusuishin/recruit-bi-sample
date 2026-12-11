@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
-import { CountTable, FunnelStrip, GroupStrips, heat, Hidden, num, pct, Section, Skeleton, ym } from './parts';
+import { CountTable, FunnelStrip, GroupStrips, HeadLabel, heat, Hidden, num, pct, Section, Skeleton, ym } from './parts';
 import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegRow, Segments, StudentBands } from './types';
 
 const NAVY = '#0B2F6E';
@@ -179,10 +179,12 @@ function SegmentBlock({ data }: { data?: Segments }) {
           <table className="dt roomy">
             <thead>
               <tr>
-                <th>{title}</th>
+                <th>
+                  <HeadLabel text={title} />
+                </th>
                 {data.columns.map((c) => (
                   <th key={c.key} className="num">
-                    {c.label}
+                    <HeadLabel text={c.label} />
                   </th>
                 ))}
                 <th className="num">Δ内定承諾率</th>
@@ -247,10 +249,18 @@ export function InterviewerPage({ q, onError }: PageProps) {
                   <thead>
                     <tr>
                       <th>1次面接官</th>
-                      <th className="num">Δ1次面接合格→2次面接合格</th>
-                      <th className="num">Δ1次面接合格→最終面接合格</th>
-                      <th className="num">Δ1次面接合格→内定承諾率</th>
-                      <th className="num">Δ1次面接合格→入社率</th>
+                      <th className="num">
+                        <HeadLabel text="Δ1次面接合格→2次面接合格" />
+                      </th>
+                      <th className="num">
+                        <HeadLabel text="Δ1次面接合格→最終面接合格" />
+                      </th>
+                      <th className="num">
+                        <HeadLabel text="Δ1次面接合格→内定承諾率" />
+                      </th>
+                      <th className="num">
+                        <HeadLabel text="Δ1次面接合格→入社率" />
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

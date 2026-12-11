@@ -251,8 +251,10 @@ html { scrollbar-gutter: stable; }
 .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: clamp(9.5px, 1.05cqi, 12.5px); table-layout: fixed; }
 .dt col.c-name { width: clamp(84px, 10cqi, 120px); }
 .dt th:first-child { width: clamp(84px, 10cqi, 120px); }
-.dt thead th { background: var(--navy); color: #fff; font-weight: 700; font-size: 0.9em; padding: 10px 4px; height: 38px; text-align: left; line-height: 1.3; word-break: normal; line-break: strict; overflow-wrap: anywhere; vertical-align: bottom; }
+.dt thead th { background: var(--navy); color: #fff; font-weight: 700; font-size: 0.9em; padding: 10px 4px; height: 38px; text-align: left; line-height: 1.3; word-break: keep-all; line-break: strict; overflow-wrap: anywhere; vertical-align: bottom; }
 .dt thead th.num { text-align: right; white-space: normal; }
+/* 表の見出しは「-」「→」の後と「（」の前（HeadLabel）でだけ折り返す */
+.dt thead .head-part { white-space: nowrap; }
 .dt tbody th { font-weight: 600; text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef1f5; background: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt td { padding: 9px 4px; border-bottom: 1px solid #eef1f5; white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .dt td.num { text-align: right; }
