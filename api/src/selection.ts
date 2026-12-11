@@ -47,8 +47,24 @@ export interface Formula {
   deviationBands: Band[];
   studentBands?: Band[];
   jobTypes?: string[];
+  /** 希望職種の書き方の揺れをまとめる決まり。上から順に見て、最初に含まれる言葉の職種にする（どれも含まなければ書かれたまま） */
+  jobTypeKeywords?: JobTypeKeyword[];
   dev52?: { threshold: number };
   hirameki?: HiramekiRule;
+}
+
+export interface JobTypeKeyword {
+  /** 希望職種にこの言葉が含まれていれば */
+  contains: string;
+  /** この職種として数える */
+  jobType: string;
+}
+
+/** 希望職種を、決まり（jobTypeKeywords）で集計用の職種名にする。例：「ソフトウェアエンジニア（組込み）」→「組み込みエンジニア(ソフト)」 */
+export function normalizeJobType(raw: string | undefined, rules: JobTypeKeyword[] | undefined): string | undefined {
+  if (!raw) return raw;
+  const hit = rules?.find((r) => raw.includes(r.contains));
+  return hit ? hit.jobType : raw;
 }
 
 export interface HiramekiRule {
@@ -156,7 +172,7 @@ export function prepare(data: SelectionData): Prepared {
   const candidates = data.candidates.map((c) => ({
     ...c,
     hirameki: rule ? hiramekiOf(rule, c.milestones) : c.hirameki,
-    jobType: c.jobTypeHistory ? latestJobType(c.jobTypeHistory) : c.jobType,
+    jobType: normalizeJobType(c.jobTypeHistory ? latestJobType(c.jobTypeHistory) : c.jobType, data.formula.jobTypeKeywords),
   }));
   const rows = candidates.map((c) => {
     const reached = new Set<string>();

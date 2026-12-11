@@ -115,6 +115,23 @@ console.log(
   `希望職種の列: ${jobTypeCols.map((i) => `${i + 1}列目「${rows[headerAt][i]}」${groupRow[i] ? `（区分「${groupRow[i]}」）` : ''}`).join('、') || 'なし'}`,
 );
 
+// 希望職種の列ごとに、書かれている値の種類と人数だけを出す（職種名は個人を特定しない。学生とは結びつけない）
+const countValues = (i: number) => {
+  const m = new Map<string, number>();
+  for (const r of rows.slice(headerAt + 1)) {
+    if (r.every((v) => !v)) continue;
+    const v = (r[i] ?? '').trim() || '（空欄）';
+    m.set(v, (m.get(v) ?? 0) + 1);
+  }
+  const list = [...m].sort((a, b) => b[1] - a[1]);
+  // 自由に書かれた長い文が並ぶのを避けるため、多い順に15種類まで・1つ40文字まで
+  const shown = list.slice(0, 15).map(([v, n]) => `${v.length > 40 ? `${v.slice(0, 40)}…` : v} ${n}人`);
+  return shown.join('、') + (list.length > 15 ? `、ほか${list.length - 15}種類` : '');
+};
+jobTypeCols.forEach((i, k) => console.log(`  希望職種の値（${k + 1}つ目・${i + 1}列目）: ${countValues(i)}`));
+const selfJobTypeCol = header.indexOf('希望職種');
+if (selfJobTypeCol >= 0) console.log(`  参考：「希望職種」（${selfJobTypeCol + 1}列目）の値: ${countValues(selfJobTypeCol)}`);
+
 // 「〇〇・到達日」の列 = 到達点
 const milestoneCols = header
   .map((h, i) => ({ name: h.endsWith('・到達日') ? h.slice(0, -'・到達日'.length) : '', i }))
