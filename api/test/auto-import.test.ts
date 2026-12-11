@@ -56,3 +56,16 @@ test('KV に置く前の確認：0人や、今の半分未満に減るときは�
   assert.equal(checkBeforeUpload(80, 57), null);
   assert.equal(checkBeforeUpload(10, null), null, '初めて置くときは比べない');
 });
+
+test('テスト用アカウント：氏名に「テスト」が入っている人を見分ける', async () => {
+  const { isNameColumn, isTestAccount } = await import('../scripts/lib/test-accounts.js');
+  assert.equal(isTestAccount(['AZUテスト']), true);
+  assert.equal(isTestAccount(['', 'テスト太郎']), true, 'どの氏名の列でもよい');
+  assert.equal(isTestAccount(['山田 花子', 'ヤマダ ハナコ']), false);
+  assert.equal(isTestAccount([]), false, '氏名の列が無ければ除かない');
+  assert.equal(isNameColumn('氏名'), true);
+  assert.equal(isNameColumn('氏名（カナ）'), true);
+  assert.equal(isNameColumn('姓'), true);
+  assert.equal(isNameColumn('学校名'), false);
+  assert.equal(isNameColumn('学部名'), false, '「名」で終わる列は氏名ではない');
+});
