@@ -27,6 +27,8 @@ const ROLE_NOTE: Record<string, string> = {
 export default function UsersPage({ myEmail }: { myEmail: string }) {
   const [data, setData] = useState<UsersResponse>();
   const [email, setEmail] = useState('');
+  // メールアドレスで1人ずつ足すか、ドメイン（@以下）で会社の人をまとめて許可するか
+  const [mode, setMode] = useState<'email' | 'domain'>('email');
   const [role, setRole] = useState('manager');
   const [clientId, setClientId] = useState('');
   const [error, setError] = useState('');
@@ -43,7 +45,10 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
       .catch((e) => setError(e.message));
   }, []);
 
-  const roles = data ? ROLE_ORDER.map((k) => data.roles.find((r) => r.key === k)).filter((r): r is UsersResponse['roles'][number] => !!r) : [];
+  const allRoles = data ? ROLE_ORDER.map((k) => data.roles.find((r) => r.key === k)).filter((r): r is UsersResponse['roles'][number] => !!r) : [];
+  // ドメインで許可できるのは、1社だけを見る顧客の権限だけ
+  const roles = mode === 'domain' ? allRoles.filter((r) => !r.allClients) : allRoles;
+  const isDomain = (e: string) => e.startsWith('@');
   const roleOf = (k: string) => data?.roles.find((r) => r.key === k);
   const needsClient = !roleOf(role)?.allClients;
   const clientName = (id?: string) => (id ? (data?.clients.find((c) => c.id === id)?.name ?? id) : '全社');
@@ -54,9 +59,14 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
     setError('');
     setDone('');
     try {
-      const d = await apiSend<UsersResponse>('POST', '/api/users', { email, role, clientId: needsClient ? clientId : undefined });
+      const target = mode === 'domain' ? (email.trim().startsWith('@') ? email.trim() : `@${email.trim().replace(/^.*@/, '')}`) : email;
+      const d = await apiSend<UsersResponse>(
+        'POST',
+        '/api/users',
+        mode === 'domain' ? { domain: target, role, clientId } : { email, role, clientId: needsClient ? clientId : undefined },
+      );
       setData(d);
-      setDone(`${email} を追加しました`);
+      setDone(mode === 'domain' ? `${target.toLowerCase()} のメールアドレスの人を全員許可しました` : `${email} を追加しました`);
       setEmail('');
     } catch (err) {
       setError((err as Error).message);
@@ -84,11 +94,33 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
     <div className="users">
       <section className="card users-add">
         <h2 className="users-h">ユーザーを追加</h2>
+        <div className="seg users-mode" aria-label="追加のしかた">
+          <button type="button" aria-pressed={mode === 'email'} onClick={() => setMode('email')}>
+            メールアドレスで1人ずつ
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'domain'}
+            onClick={() => {
+              setMode('domain');
+              if (roleOf(role)?.allClients) setRole('staff');
+            }}
+          >
+            ドメインで会社の人をまとめて
+          </button>
+        </div>
         <form onSubmit={add} className="users-form">
-          <label className="uf">
-            <span>メールアドレス</span>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.co.jp" />
-          </label>
+          {mode === 'email' ? (
+            <label className="uf">
+              <span>メールアドレス</span>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.co.jp" />
+            </label>
+          ) : (
+            <label className="uf">
+              <span>ドメイン（@ から後ろ）</span>
+              <input type="text" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="@genetec.co.jp" />
+            </label>
+          )}
           <label className="uf">
             <span>権限</span>
             <select value={role} onChange={(e) => setRole(e.target.value)}>
@@ -116,7 +148,9 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
           </button>
         </form>
         <p className="users-help">
-          追加した人は、Googleアカウントでログインするか、ログイン画面の「初めての方（パスワードを設定）」から同じメールアドレスでパスワードを決めて使います。
+          {mode === 'email'
+            ? '追加した人は、Googleアカウントでログインするか、ログイン画面の「初めての方（パスワードを設定）」から同じメールアドレスでパスワードを決めて使います。'
+            : 'このドメインのメールアドレスを持つ人は、1人ずつ追加しなくても、ログインすれば選んだ会社の数字を見られます（メールの確認が済んだ人だけ）。個別に追加した人は、その人の権限が優先されます。Gmail など誰でも作れるメールのドメインは指定できません。'}
         </p>
         {error && (
           <p className="error" role="alert">
@@ -135,7 +169,7 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
           <table className="dt roomy users-table">
             <thead>
               <tr>
-                <th>メールアドレス</th>
+                <th>メールアドレス・ドメイン</th>
                 <th>権限</th>
                 <th>会社</th>
                 <th>追加した人</th>
@@ -160,7 +194,13 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
                 data.users.map((u) => (
                   <tr key={u.email}>
                     <th scope="row" title={u.email}>
-                      {u.email}
+                      {isDomain(u.email) ? (
+                        <>
+                          {u.email} <span className="muted small">の全員</span>
+                        </>
+                      ) : (
+                        u.email
+                      )}
                     </th>
                     <td>{roleOf(u.role)?.label ?? u.role}</td>
                     <td>{clientName(u.clientId)}</td>
