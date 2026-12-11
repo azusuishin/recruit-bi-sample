@@ -20,7 +20,8 @@ recruit-bi-import（非公開・GitHub Actions・毎朝）
   ① かんりくんにログインし、学生データをダウンロードして CSV にする（Python・Playwright）
   ② このリポジトリの決まった版（コミットID で固定）を取ってきて、
      api/scripts/auto-import.ts --kanrikun-csv <①のCSV> で氏名などを外す
-     （目標数・偏差値マスタなどは、鍵があれば入力シートから読む）
+     （目標数・偏差値マスタなどは、鍵があれば入力シートから読む。
+      --deviation-file <CSV> のようにファイルで渡すと、入力シートのタブより優先する）
   ③ 人数を確かめて（0人・今の半分未満なら止める）、KV の <会社ID>.json だけを置き換える
 ```
 

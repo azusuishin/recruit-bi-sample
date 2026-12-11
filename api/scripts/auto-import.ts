@@ -6,6 +6,8 @@
  *   npx tsx scripts/auto-import.ts --client genetec-28                              … 確認だけ（KV は書き換えない）
  *   npx tsx scripts/auto-import.ts --client genetec-28 --upload                     … KV の <会社ID>.json を置き換える
  *   npx tsx scripts/auto-import.ts --client genetec-28 --kanrikun-csv <ファイル>    … かんりくんの一覧はファイルから読む
+ *   npx tsx scripts/auto-import.ts --client genetec-28 --deviation-file <ファイル>  … 偏差値マスタはファイルから読む
+ *     ↑ ほかのタブも同じく --<名前>-file で渡せる（名前は config/auto-import.json の tabs：targets・class-rules など）
  *     （非公開リポジトリ azusuishin/recruit-bi-import が、かんりくんから直接ダウンロードして渡す）
  *
  * 必要な Secrets（環境変数）:
@@ -68,6 +70,13 @@ async function main() {
     const sheetId = process.env.INPUT_SHEET_ID ?? '';
     for (const [arg, tab] of Object.entries(client.tabs as Record<string, string>)) {
       if (arg === 'csv' && kanrikunCsv) continue;
+      // ファイルで渡されたら、入力シートのタブより優先する
+      const given = arg === 'csv' ? undefined : opt(`${arg}-file`);
+      if (given) {
+        importArgs.push(`--${arg}`, path.resolve(given));
+        console.log(`- タブ「${tab}」の代わりに、渡されたファイルを使う`);
+        continue;
+      }
       if (!hasSheet) {
         console.log(`- タブ「${tab}」：入力シートの鍵が無いので使わない`);
         continue;
