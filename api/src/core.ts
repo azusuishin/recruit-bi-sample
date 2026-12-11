@@ -30,7 +30,10 @@ export interface TokenInfo {
 
 export type VerifyToken = (token: string) => Promise<TokenInfo>;
 
-/** 画面から追加した閲覧者・編集者（メールアドレスごと）。GitHubには入れず、実データと同じ置き場に保存する */
+/**
+ * 画面から追加した閲覧者・編集者。GitHubには入れず、実データと同じ置き場に保存する。
+ * email が「@genetec.co.jp」のように @ で始まるものは、そのドメインのメールアドレス全員を表す（ドメインでの許可）。
+ */
 export interface UserEntry {
   email: string;
   role: string;
@@ -43,12 +46,13 @@ export interface UserStore {
   save(list: UserEntry[]): Promise<void>;
 }
 
-/** 誰が見ているかを決める：①権限の印 ②画面で追加した一覧（メール確認済みのみ） ③自社ドメインのGoogleアカウント */
+/** 誰が見ているかを決める：①権限の印 ②画面で追加した一覧（メール確認済みのみ。メールアドレスが一致する人 → ドメインが一致する人の順） ③自社ドメインのGoogleアカウント */
 export async function resolveViewer(t: TokenInfo, store: UserStore, perms: Permissions): Promise<Viewer> {
   const base = { uid: t.uid, email: t.email };
   if (t.claimRole) return { ...base, role: t.claimRole, clientId: t.claimClientId };
   const email = t.email.toLowerCase();
-  const entry = t.emailVerified ? (await store.list()).find((u) => u.email === email) : undefined;
+  const list = t.emailVerified ? await store.list() : [];
+  const entry = list.find((u) => u.email === email) ?? list.find((u) => isDomainEntry(u.email) && email.endsWith(u.email));
   if (entry && perms.roles[entry.role]) return { ...base, role: entry.role, clientId: entry.clientId };
   const role = internalRole(perms, t.email, t.emailVerified, t.provider);
   if (!role && !t.emailVerified && t.provider === 'password') return { ...base, role: '', unverified: true };
@@ -177,6 +181,28 @@ export function internalRole(perms: Permissions, email: string, emailVerified: b
 }
 
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/;
+const DOMAIN = /^@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.[a-z]{2,}$/;
+
+/** 「@genetec.co.jp」のような、ドメインでの許可の行か */
+export function isDomainEntry(email: string): boolean {
+  return email.startsWith('@');
+}
+
+/** 誰でも作れるメールのドメイン。ここをドメインで許可すると誰でも見られてしまうので、受け付けない */
+const PUBLIC_MAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.co.jp', 'yahoo.com', 'ymail.ne.jp', 'outlook.com', 'outlook.jp', 'hotmail.com', 'hotmail.co.jp',
+  'live.jp', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'protonmail.com', 'proton.me', 'docomo.ne.jp',
+  'ezweb.ne.jp', 'au.com', 'softbank.ne.jp', 'i.softbank.jp', 'nifty.com', 'biglobe.ne.jp', 'ocn.ne.jp', 'so-net.ne.jp',
+]);
+
+/** ドメインでの許可を受け付けてよいか。だめなら理由を返す */
+export function checkDomain(domainWithAt: string, perms: Permissions): string | null {
+  if (!DOMAIN.test(domainWithAt)) return 'ドメインの形が正しくありません（例：@genetec.co.jp）';
+  const d = domainWithAt.slice(1);
+  if (PUBLIC_MAIL_DOMAINS.has(d)) return '誰でも作れるメールのドメインは、ドメインでは許可できません';
+  if ((perms.internalDomains ?? []).includes(d)) return '自社のドメインは、もともと自社担当として見られます';
+  return null;
+}
 
 /**
  * 閲覧者・編集者の一覧と追加・削除（編集者だけ）。
@@ -202,17 +228,27 @@ export async function handleUsers(
 
   if (method === 'POST') {
     const b = (body ?? {}) as Record<string, unknown>;
-    const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
     const r = typeof b.role === 'string' ? b.role : '';
     const clientId = typeof b.clientId === 'string' && b.clientId ? b.clientId : undefined;
-    if (!EMAIL.test(email)) return deny('メールアドレスの形が正しくありません', 400);
     const rule = perms.roles[r];
     if (!rule) return deny('権限の指定が正しくありません', 400);
+    let email: string;
+    if (typeof b.domain === 'string') {
+      // ドメインでの許可：そのドメインのメールアドレス（確認済み）の人は全員、指定の会社を見られる
+      const raw = b.domain.trim().toLowerCase();
+      email = raw.startsWith('@') ? raw : `@${raw.replace(/^.*@/, '')}`;
+      const problem = checkDomain(email, perms);
+      if (problem) return deny(problem, 400);
+      if (rule.allClients || rule.canManageUsers) return deny('ドメインで許可できるのは、顧客の権限（1社だけを見る権限）だけです', 400);
+    } else {
+      email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+      if (!EMAIL.test(email)) return deny('メールアドレスの形が正しくありません', 400);
+    }
     if (!rule.allClients && (!clientId || !data.clients()[clientId])) return deny('会社を選んでください', 400);
     const entry: UserEntry = { email, role: r, ...(rule.allClients ? {} : { clientId }), addedBy: viewer.email, addedAt: new Date().toISOString() };
     const next = [...list.filter((u) => u.email !== email), entry];
     await store.save(next);
-    console.log(JSON.stringify({ type: 'user_added', by: viewer.email, email, role: r, clientId }));
+    console.log(JSON.stringify({ type: isDomainEntry(email) ? 'domain_added' : 'user_added', by: viewer.email, email, role: r, clientId }));
     return view(next);
   }
 

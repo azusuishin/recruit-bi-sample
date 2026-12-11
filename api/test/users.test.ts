@@ -14,6 +14,10 @@ const tokens: Record<string, TokenInfo> = {
   newbie: { uid: 'n', email: 'New.Person@genetec.test', emailVerified: true, provider: 'password' },
   unverified: { uid: 'u', email: 'new.person@genetec.test', emailVerified: false, provider: 'password' },
   internal: { uid: 'i', email: 'someone@azu-rite.co.jp', emailVerified: true, provider: 'google.com' },
+  colleague: { uid: 'c', email: 'colleague@genetec.test', emailVerified: true, provider: 'google.com' },
+  colleagueUnverified: { uid: 'cu', email: 'other@genetec.test', emailVerified: false, provider: 'password' },
+  lookalike: { uid: 'l', email: 'x@evil-genetec.test', emailVerified: true, provider: 'google.com' },
+  subdomain: { uid: 's', email: 'x@sub.genetec.test', emailVerified: true, provider: 'google.com' },
 };
 
 async function withServer(fn: (call: (method: string, path: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>) {
@@ -79,4 +83,44 @@ test('削除すると見られなくなる', () =>
     assert.equal((await call('GET', '/api/me', 'newbie')).status, 200);
     assert.equal((await call('DELETE', '/api/users?email=new.person@genetec.test', 'editor')).status, 200);
     assert.equal((await call('GET', '/api/me', 'newbie')).status, 403);
+  }));
+
+test('ドメインで許可すると、そのドメインのメール確認済みの人は全員見られる', () =>
+  withServer(async (call) => {
+    assert.equal((await call('GET', '/api/me', 'colleague')).status, 403);
+    const add = await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'staff', clientId: 'genetec-28' });
+    assert.equal(add.status, 200);
+    assert.ok(add.body.users.some((u: any) => u.email === '@genetec.test'));
+    const me = await call('GET', '/api/me', 'colleague');
+    assert.equal(me.status, 200);
+    assert.equal(me.body.role, 'staff');
+    assert.deepEqual(me.body.clients.map((c: any) => c.id), ['genetec-28']);
+    // メール未確認・似た名前のドメイン・下の階層のドメインは見られない
+    assert.equal((await call('GET', '/api/me', 'colleagueUnverified')).status, 403);
+    assert.equal((await call('GET', '/api/me', 'lookalike')).status, 403);
+    assert.equal((await call('GET', '/api/me', 'subdomain')).status, 403);
+  }));
+
+test('メールアドレスで個別に足した人は、ドメインの許可より優先される', () =>
+  withServer(async (call) => {
+    await call('POST', '/api/users', 'editor', { domain: '@genetec.test', role: 'staff', clientId: 'genetec-28' });
+    await call('POST', '/api/users', 'editor', { email: 'colleague@genetec.test', role: 'manager', clientId: 'genetec-28' });
+    assert.equal((await call('GET', '/api/me', 'colleague')).body.role, 'manager');
+  }));
+
+test('ドメインでの許可は、誰でも作れるメール・自社のドメイン・自社の権限では受け付けない', () =>
+  withServer(async (call) => {
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'gmail.com', role: 'staff', clientId: 'genetec-28' })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'azu-rite.co.jp', role: 'staff', clientId: 'genetec-28' })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'admin' })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'editor' })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'not a domain', role: 'staff', clientId: 'genetec-28' })).status, 400);
+  }));
+
+test('ドメインの許可を削除すると見られなくなる', () =>
+  withServer(async (call) => {
+    await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'staff', clientId: 'genetec-28' });
+    assert.equal((await call('GET', '/api/me', 'colleague')).status, 200);
+    assert.equal((await call('DELETE', '/api/users?email=' + encodeURIComponent('@genetec.test'), 'editor')).status, 200);
+    assert.equal((await call('GET', '/api/me', 'colleague')).status, 403);
   }));
