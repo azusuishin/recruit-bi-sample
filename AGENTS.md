@@ -1,6 +1,6 @@
 # このリポジトリで作業するAIへの指示（Codex・Claude共通）
 
-採用コンサル会社が顧客企業に提供する採用BIのサンプル。構成と守りの仕組みは README.md を読むこと。
+採用コンサル会社が顧客企業に提供する採用BIのサンプル。作業の前に `docs/handover.md`（全体の地図・進め方）と README.md を読むこと。
 
 ## 必ず守ること
 
@@ -13,14 +13,16 @@
 
 ## 本番の公開とデータ（作業の前に必ず読むこと）
 
-- 本番 https://recruit-bi.azu-rite.workers.dev/ は、GitHub の `main` に変更が入ると Cloudflare Workers Builds が自動で作り直して公開する。Cloudflare の設定は森さんの会社アカウント（azu-rite）にある
-- 公開のために `wrangler login`・`wrangler deploy` を実行しない。個人の Cloudflare アカウントで公開しない。Cloudflare への招待も頼まない
+- 本番 https://recruit-bi.azu-rite.workers.dev/ は、GitHub の `main` に変更が入ると Cloudflare Workers Builds が自動で作り直して公開する。Cloudflare の設定は会社のアカウント（ID `ed00a5e8…`、メンバーは docs/handover.md）にある
+- 公開のために `wrangler login`・`wrangler deploy` を実行しない（Cloudflare の権限がある人でも。`main` と本番がずれるため）。個人の Cloudflare アカウントで公開しない
 - Firebase の接続情報は Cloudflare のビルドのコマンドで渡している。公開のために `web/.env` を作る必要はない（手元の確認用に作るのはよいが、コミットしない）
-- `main` に入れると数分で顧客にも見える。作業はブランチで行い、プルリクエストを作って森さんの確認を受けてから `main` に入れる。自分でマージしない
-- 本番の実データは Cloudflare の KV（`recruit-bi-private`）にある：`clients.json`・`<会社ID>.json`・`users.json`。取り込み（`npm run import:kanrikun`）と KV の入れ替えは森さん側で行う。実データ・CSV を手元やチャットにコピーしない
+- `main` に入れると数分で顧客にも見える。作業はブランチで行い、プルリクエストを作り、作った人以外が中身を見てから `main` に入れる。`main` に直接プッシュしない
+- 本番の実データは Cloudflare の KV（`recruit-bi-private`）にある：`clients.json`・`<会社ID>.json`・`users.json`。入れ替えは非公開リポジトリ `azusuishin/recruit-bi-import` の自動取り込み（毎朝6時）で行う。手で KV を書き換えない。実データ・CSV を手元やチャットにコピーしない
 - 手元（localhost）は架空のサンプルデータで動く。本番と数字が違うのは正常
 - 計算は、できるだけ「表示するときに API で決める」形にする（取り込み時に決めると、変えるたびに実データの取り込み直しが要るため）
 - コミットの作成者は作業した本人にする（`git config` はこのリポジトリの中だけで設定し、`--global` は使わない）
+
+- 取り込みの変換処理（`api/scripts/import-kanrikun.ts`・`auto-import.ts`）を変えたら、recruit-bi-import の `RECRUIT_BI_SAMPLE_SHA` を更新する必要があることをプルリクエストに書く
 
 ## 文章
 
