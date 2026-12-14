@@ -5,7 +5,8 @@ import { auth } from '../firebase';
 import MultiSelect from '../selection/MultiSelect';
 import UsersPage from '../selection/UsersPage';
 import './mid.css';
-import { BudgetPage, ChannelPage, JobPage, ListPage, MonthlyPage, OverviewPage, PersonPage, TargetPage } from './pages';
+import FlowPatterns from '../flow/FlowPatterns';
+import { BudgetPage, ChannelPage, type EditProps, JobPage, ListPage, MonthlyPage, OverviewPage, PersonPage, TargetPage } from './pages';
 import type { MidOptions } from './types';
 
 /** タブ。stage は機能解放の段階（1：ATSのデータだけ／2：目標／3：予算） */
@@ -14,6 +15,7 @@ const TABS = [
   { hash: 'channel', label: '経路・紹介会社', metric: 'midChannel', stage: 1 },
   { hash: 'job', label: '求人・事業部', metric: 'midJob', stage: 1 },
   { hash: 'monthly', label: '月ごと・離脱・日数', metric: 'midMonthly', stage: 1 },
+  { hash: 'flow', label: '選考フロー', metric: 'midFlow', stage: 1 },
   { hash: 'person', label: '担当者別', metric: 'midPerson', stage: 1 },
   { hash: 'list', label: '候補者一覧', metric: 'midList', stage: 1 },
   { hash: 'target', label: '目標との比較', metric: 'midTarget', stage: 2 },
@@ -35,6 +37,8 @@ export default function MidDashboard({ me }: { me: Me }) {
   const [values, setValues] = useState<Record<string, string[]>>({});
   const [tab, setTab] = useState<Hash>(readHash);
   const [error, setError] = useState('');
+  // 設定（目標・予算・選考フローの数え方）を保存したら、数字を取り直す
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const on = () => setTab(readHash());
@@ -45,13 +49,16 @@ export default function MidDashboard({ me }: { me: Me }) {
   useEffect(() => {
     setOpts(undefined);
     setValues({});
+    setFy(undefined);
+  }, [clientId]);
+  useEffect(() => {
     api<MidOptions>(`/api/metrics/midOptions?client=${encodeURIComponent(clientId)}`)
       .then((o) => {
         setOpts(o);
-        setFy(o.currentFy);
+        setFy((cur) => cur ?? o.currentFy);
       })
       .catch((e) => setError(e.message));
-  }, [clientId]);
+  }, [clientId, version]);
 
   const tabs = TABS.filter((t) => (t.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(t.metric)));
   const current = tabs.find((t) => t.hash === tab) ?? tabs[0];
@@ -63,6 +70,19 @@ export default function MidDashboard({ me }: { me: Me }) {
   const locked = (stage: number) => (stage === 2 ? !opts?.unlocked.targets : stage === 3 ? !opts?.unlocked.budget : false);
   const years = (opts?.years ?? []).slice(0, 3);
   const name = client.name.replace(/（サンプル）$/, '');
+  const edit: EditProps | null =
+    opts && fy
+      ? {
+          canEdit: !!me.canEditSettings,
+          clientId,
+          fy,
+          fyLabel: `${fy}年度`,
+          depts: opts.dims.find((d) => d.key === 'dept')?.values.map((v) => v.value).filter((v) => v !== '（空欄）') ?? [],
+          routes: opts.dims.find((d) => d.key === 'route')?.values.map((v) => v.value).filter((v) => v !== '（空欄）') ?? [],
+          stages: opts.stages,
+          onSaved: () => setVersion((v) => v + 1),
+        }
+      : null;
 
   return (
     <div className="mid">
@@ -136,7 +156,7 @@ export default function MidDashboard({ me }: { me: Me }) {
         </div>
       )}
 
-      <main className="mid-wrap mid-main" key={current.hash}>
+      <main className="mid-wrap mid-main" key={`${current.hash}/${version}`}>
         {error && (
           <div className="mid-error" role="alert">
             {error}
@@ -145,7 +165,7 @@ export default function MidDashboard({ me }: { me: Me }) {
             </button>
           </div>
         )}
-        {!opts || !fy ? (
+        {!opts || !fy || !edit ? (
           current.hash === 'users' ? <UsersPage myEmail={me.email} /> : <div className="mid-skel" style={{ height: 480 }} />
         ) : (
           <>
@@ -153,10 +173,11 @@ export default function MidDashboard({ me }: { me: Me }) {
             {current.hash === 'channel' && <ChannelPage q={q} onError={setError} />}
             {current.hash === 'job' && <JobPage q={q} onError={setError} />}
             {current.hash === 'monthly' && <MonthlyPage q={q} onError={setError} />}
+            {current.hash === 'flow' && <FlowPatterns metric="midFlow" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} />}
             {current.hash === 'person' && <PersonPage q={q} onError={setError} />}
             {current.hash === 'list' && <ListPage q={q} onError={setError} />}
-            {current.hash === 'target' && <TargetPage q={q} onError={setError} filtered={active > 0} />}
-            {current.hash === 'budget' && <BudgetPage q={q} onError={setError} filtered={active > 0} />}
+            {current.hash === 'target' && <TargetPage q={q} onError={setError} filtered={active > 0} edit={edit} />}
+            {current.hash === 'budget' && <BudgetPage q={q} onError={setError} filtered={active > 0} edit={edit} />}
             {current.hash === 'users' && <UsersPage myEmail={me.email} />}
           </>
         )}

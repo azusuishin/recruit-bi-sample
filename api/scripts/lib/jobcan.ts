@@ -35,6 +35,9 @@ export const DEFAULT_RULES: JobcanRules = {
   offerDeclineWords: ['内定辞退', '辞退'],
 };
 
+/** 選考フローのパターンに使う名前（段階に当てはめたステップ） */
+const FLOW_LABEL: Record<Exclude<StepKey, 'accept' | 'offer'>, string> = { doc: '書類選考', first: '1次面接', second: '2次面接', final: '最終面接' };
+
 /** 比べるための形：全角・半角をそろえ、★・空白を外す */
 export const normStep = (s: string) => s.normalize('NFKC').replace(/[★☆\s]/g, '');
 
@@ -150,6 +153,7 @@ export function convertJobcan(files: string[][][], masters: Masters, rules: Jobc
       const { route, agent } = splitRoute(get(r, C.route));
       const jobId = get(r, C.jobId);
       const steps: MidCandidate['steps'] = {};
+      const flow: string[] = [];
       let declined = false;
       let failed = false;
       for (const sc of stepCols) {
@@ -158,9 +162,13 @@ export function convertJobcan(files: string[][][], masters: Masters, rules: Jobc
         const key = stepOf.get(normStep(rawName));
         if (!key) {
           const n = normStep(rawName);
-          if (n !== '情報登録' && n !== 'エントリー') unknownSteps.set(rawName, (unknownSteps.get(rawName) ?? 0) + 1);
+          if (n !== '情報登録' && n !== 'エントリー') {
+            unknownSteps.set(rawName, (unknownSteps.get(rawName) ?? 0) + 1);
+            flow.push(n); // カジュアル面談・適性検査など：段階には入れないが、選考フローのパターンには使う
+          }
           continue;
         }
+        if (key !== 'offer') flow.push(FLOW_LABEL[key]);
         if (steps[key]) continue; // 同じ段階が2回あれば最初のもの（最終面接② などは別の名前で来る）
         const res = resultOf(get(r, sc.status)) ?? resultOf(get(r, sc.final)) ?? resultOf(get(r, sc.result));
         const d = toDate(get(r, sc.start)) || toDate(get(r, sc.notified)) || entry || reg;
@@ -199,6 +207,7 @@ export function convertJobcan(files: string[][][], masters: Masters, rules: Jobc
         state,
         ...(get(r, C.current) ? { current: get(r, C.current) } : {}),
         steps,
+        flow,
       };
       byKey.set(`${c.id}\u0000${jobId || job}`, c);
     }

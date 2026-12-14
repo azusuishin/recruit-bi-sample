@@ -2,6 +2,7 @@ import { signOut } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { api, type Me } from '../api';
 import { auth } from '../firebase';
+import FlowPatterns from '../flow/FlowPatterns';
 import MultiSelect from './MultiSelect';
 import PeriodPicker from './PeriodPicker';
 import { InterviewerPage, JobTypePage, RecruitPage, StudentPage } from './pages';
@@ -14,6 +15,7 @@ const PAGES = [
   { hash: 'interviewers', label: '面接官別分析', metric: 'interviewers' },
   { hash: 'jobs', label: '職種別分析', metric: 'jobTypes' },
   { hash: 'students', label: '学生別分析', metric: 'studentBands' },
+  { hash: 'flow', label: '選考フロー', metric: 'flowPatterns' },
   { hash: 'users', label: 'ユーザー管理', metric: '' },
 ] as const;
 type PageHash = (typeof PAGES)[number]['hash'];
@@ -156,6 +158,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           {current === 'interviewers' && <InterviewerPage q={q} onError={setError} />}
           {current === 'jobs' && <JobTypePage q={q} onError={setError} />}
           {current === 'students' && <StudentPage q={q} onError={setError} />}
+          {current === 'flow' && <FlowPatterns metric="flowPatterns" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} tone="sel" />}
           {current === 'users' && <UsersPage myEmail={me.email} />}
         </main>
 

@@ -13,8 +13,9 @@ import sampleDonutsMid from '../../api/data/sample/donuts-mid.json';
 import sampleGenetec28 from '../../api/data/sample/genetec-28.json';
 import sampleA from '../../api/data/sample/sample-a.json';
 import sampleB from '../../api/data/sample/sample-b.json';
-import { createRateLimiter, handleApi, handleUsers, type Permissions, resolveViewer, type TokenInfo, type UserEntry, type UserStore, type Viewer } from '../../api/src/core';
+import { createRateLimiter, handleApi, handleUsers, resolveClientId, type Permissions, resolveViewer, type TokenInfo, type UserEntry, type UserStore, type Viewer } from '../../api/src/core';
 import { buildDataSource, type DataSource } from '../../api/src/data-core';
+import { type ClientSettings, handleSettings, type SettingsStore } from '../../api/src/settings';
 import type { MidFormula } from '../../api/src/midcareer';
 import type { Formula } from '../../api/src/selection';
 
@@ -67,6 +68,30 @@ function kvUserStore(env: Env): UserStore {
   };
 }
 
+/** 画面から保存した会社の設定（KV の settings-<会社ID>.json）。同じ入り口の中では30秒だけ覚えておき、保存したらすぐ差し替える */
+const settingsCache = new Map<string, { at: number; value: ClientSettings | null }>();
+function kvSettingsStore(env: Env): SettingsStore {
+  return {
+    async all(ids) {
+      const out: Record<string, ClientSettings> = {};
+      for (const id of ids) {
+        let c = settingsCache.get(id);
+        if (!c || Date.now() - c.at > 30_000) {
+          c = { at: Date.now(), value: env.PRIVATE ? ((await env.PRIVATE.get(`settings-${id}.json`, 'json')) as ClientSettings | null) : null };
+          settingsCache.set(id, c);
+        }
+        if (c.value) out[id] = c.value;
+      }
+      return out;
+    },
+    async save(id, s) {
+      if (!env.PRIVATE) throw new Error('保存先がありません');
+      await env.PRIVATE.put(`settings-${id}.json`, JSON.stringify(s));
+      settingsCache.set(id, { at: Date.now(), value: s });
+    },
+  };
+}
+
 // 実データは数分ごとに読み直す（取り込み後、しばらくすると画面に反映される）
 let cached: { at: number; data: DataSource } | null = null;
 async function loadData(env: Env): Promise<DataSource> {
@@ -111,7 +136,9 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/health') return json(200, { ok: true });
       const isUsers = url.pathname === '/api/users';
-      if (req.method !== 'GET' && !(isUsers && (req.method === 'POST' || req.method === 'DELETE'))) return json(405, { error: '使えない操作です' });
+      const isSettings = url.pathname === '/api/settings';
+      const canWrite = (isUsers && (req.method === 'POST' || req.method === 'DELETE')) || (isSettings && req.method === 'POST');
+      if (req.method !== 'GET' && !canWrite) return json(405, { error: '使えない操作です' });
       const auth = req.headers.get('authorization') ?? '';
       const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
       if (!token) return json(401, { error: 'ログインが必要です' });
@@ -124,21 +151,34 @@ export default {
       }
       const limited = limit(viewer);
       if (limited) return json(limited.status, limited.body);
-      if (isUsers) {
+      if (isUsers || isSettings) {
         let body: unknown = null;
         if (req.method === 'POST') {
           const text = await req.text();
-          if (text.length > 10_000) return json(413, { error: '内容が大きすぎます' });
+          if (text.length > (isSettings ? 100_000 : 10_000)) return json(413, { error: '内容が大きすぎます' });
           try {
             body = JSON.parse(text);
           } catch {
             return json(400, { error: '内容が読み取れません' });
           }
         }
-        const u = await handleUsers(viewer, req.method, toQuery(url.searchParams), body, users, await loadData(env), perms);
+        const data = await loadData(env);
+        if (isSettings) {
+          const role = perms.roles[viewer.role];
+          const b = (body ?? {}) as { client?: unknown };
+          const requested = url.searchParams.get('client') ?? (typeof b.client === 'string' ? b.client : undefined);
+          const s = await handleSettings(viewer, role, resolveClientId(viewer, role, data, requested), req.method, body, kvSettingsStore(env), data);
+          return json(s.status, s.body);
+        }
+        const u = await handleUsers(viewer, req.method, toQuery(url.searchParams), body, users, data, perms);
         return json(u.status, u.body);
       }
-      const r = handleApi(viewer, url.pathname.slice('/api/'.length), toQuery(url.searchParams), await loadData(env), perms);
+      const data = await loadData(env);
+      // 設定は、見ている会社の分だけ読む（会社の指定が無ければ、その人の会社か一覧の最初の会社）
+      const role = perms.roles[viewer.role];
+      const target = resolveClientId(viewer, role, data, url.searchParams.get('client') ?? undefined);
+      const settings = target ? await kvSettingsStore(env).all([target]) : {};
+      const r = handleApi(viewer, url.pathname.slice('/api/'.length), toQuery(url.searchParams), data, perms, settings);
       return json(r.status, r.body);
     }
 

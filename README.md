@@ -12,7 +12,7 @@
 | 手で `wrangler deploy` する？ | しない。個人の Cloudflare アカウントでの公開や、Cloudflare への招待も不要 |
 | `web/.env` は要る？ | 公開には不要（接続情報は Cloudflare のビルドのコマンドで渡している）。手元の確認用に作る場合もコミットしない |
 | `main` に入れてよい人 | 森さん（編集者）。ほかの人はブランチで作業し、プルリクエストで確認を頼む |
-| 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`。GitHub には入れない |
+| 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`・`settings-<会社ID>.json`（画面から保存した目標・予算・選考フローの数え方）。GitHub には入れない |
 | 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
 | 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
 | 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒）、[docs/donuts-mid.md](docs/donuts-mid.md)（DONUTS様 中途） |

@@ -7,6 +7,7 @@ export interface MidOptions {
   formulaStatus: string;
   currentFy: number;
   years: { fy: number; label: string }[];
+  stages: { key: string; label: string; from: string }[];
   dims: { key: string; label: string; values: { value: string; count: number | null }[] }[];
   unlocked: { base: boolean; targets: boolean; budget: boolean };
 }
@@ -137,6 +138,7 @@ export type Target =
       stages: { key: string; label: string; targetRate: number | null; actualRate: number | null; target: number; targetToDate: number; actual: number; gap: number }[];
       cumulative: { month: string; actual: number | null; target: number }[];
       planNote: string;
+      plan: { byDept: Record<string, number>; stageRates?: Record<string, number> };
     };
 
 export interface BudgetLine {
@@ -161,4 +163,5 @@ export type Budget =
       allocNote: string;
       others: { label: string; cost: number; link: string }[];
       planNote: string;
+      plan: import('./PlanEditor').PlanBudget;
     };

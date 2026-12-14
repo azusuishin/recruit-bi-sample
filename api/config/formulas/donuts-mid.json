@@ -3,35 +3,179 @@
   "status": "提案（合意前）",
   "fiscalYearStartMonth": 4,
   "stages": [
-    { "key": "reg", "label": "情報登録", "reachedBy": ["always"] },
-    { "key": "entry", "label": "エントリー", "reachedBy": ["date:entry"], "from": "reg" },
-    { "key": "doc", "label": "書類選考", "sub": "書類の提出", "reachedBy": ["step:doc"], "impliedBy": ["first", "final", "offer"], "from": "entry" },
-    { "key": "docPass", "label": "書類通過", "reachedBy": ["pass:doc"], "impliedBy": ["first", "final", "offer"], "from": "doc" },
-    { "key": "first", "label": "1次面接", "reachedBy": ["step:first"], "from": "docPass" },
-    { "key": "firstPass", "label": "1次通過", "reachedBy": ["pass:first"], "from": "first" },
-    { "key": "second", "label": "2次面接", "sub": "行う求人のみ", "reachedBy": ["step:second"], "from": "firstPass" },
-    { "key": "final", "label": "最終面接", "sub": "1次通過から＝予約率", "reachedBy": ["step:final"], "from": "firstPass" },
-    { "key": "finalPass", "label": "最終通過", "reachedBy": ["pass:final"], "from": "final" },
-    { "key": "offer", "label": "内定", "reachedBy": ["step:offer"], "impliedBy": ["accept"], "from": "finalPass" },
-    { "key": "accept", "label": "内定承諾", "reachedBy": ["state:内定承諾"], "from": "offer" }
+    {
+      "key": "reg",
+      "label": "情報登録",
+      "reachedBy": [
+        "always"
+      ]
+    },
+    {
+      "key": "entry",
+      "label": "エントリー",
+      "reachedBy": [
+        "date:entry"
+      ],
+      "from": "reg"
+    },
+    {
+      "key": "doc",
+      "label": "書類選考",
+      "sub": "書類の提出",
+      "reachedBy": [
+        "step:doc"
+      ],
+      "impliedBy": [
+        "first",
+        "final",
+        "offer"
+      ],
+      "from": "entry"
+    },
+    {
+      "key": "docPass",
+      "label": "書類通過",
+      "reachedBy": [
+        "pass:doc"
+      ],
+      "impliedBy": [
+        "first",
+        "final",
+        "offer"
+      ],
+      "from": "doc"
+    },
+    {
+      "key": "first",
+      "label": "1次面接",
+      "reachedBy": [
+        "step:first"
+      ],
+      "from": "docPass"
+    },
+    {
+      "key": "firstPass",
+      "label": "1次通過",
+      "reachedBy": [
+        "pass:first"
+      ],
+      "from": "first"
+    },
+    {
+      "key": "second",
+      "label": "2次面接",
+      "sub": "行う求人のみ",
+      "reachedBy": [
+        "step:second"
+      ],
+      "from": "firstPass"
+    },
+    {
+      "key": "final",
+      "label": "最終面接",
+      "sub": "1次通過から＝予約率",
+      "reachedBy": [
+        "step:final"
+      ],
+      "from": "firstPass"
+    },
+    {
+      "key": "finalPass",
+      "label": "最終通過",
+      "reachedBy": [
+        "pass:final"
+      ],
+      "from": "final"
+    },
+    {
+      "key": "offer",
+      "label": "内定",
+      "reachedBy": [
+        "step:offer"
+      ],
+      "impliedBy": [
+        "accept"
+      ],
+      "from": "finalPass"
+    },
+    {
+      "key": "accept",
+      "label": "内定承諾",
+      "reachedBy": [
+        "state:内定承諾"
+      ],
+      "from": "offer"
+    }
   ],
   "_stages": "reachedBy：always＝全員／date:entry＝エントリー日がある／step:X＝選考ステップXがある／pass:X＝選考ステップXのステータスが通過／state:Y＝選考の状態がY。impliedBy：その段階に着いていれば、この段階も通ったものとして数える。from：通過率の分母にする段階（最終面接は2次を行わない求人もあるため1次通過から）",
   "drops": [
-    { "key": "見送り", "label": "見送り" },
-    { "key": "辞退", "label": "選考辞退" },
-    { "key": "内定辞退", "label": "内定辞退" }
+    {
+      "key": "見送り",
+      "label": "見送り"
+    },
+    {
+      "key": "辞退",
+      "label": "選考辞退"
+    },
+    {
+      "key": "内定辞退",
+      "label": "内定辞退"
+    }
   ],
   "leadtimes": [
-    { "label": "情報登録→エントリー", "from": "reg", "to": "entry" },
-    { "label": "エントリー→書類の結果", "from": "entry", "to": "doc.n" },
-    { "label": "書類の結果→1次予約", "from": "doc.n", "to": "first.d" },
-    { "label": "1次予約→1次の結果", "from": "first.d", "to": "first.n" },
-    { "label": "1次の結果→最終予約", "from": "first.n", "to": "final.d" },
-    { "label": "最終予約→最終の結果", "from": "final.d", "to": "final.n" },
-    { "label": "最終の結果→内定承諾", "from": "final.n", "to": "accept.d" },
-    { "label": "エントリー→内定承諾", "from": "entry", "to": "accept.d", "total": true }
+    {
+      "label": "情報登録→エントリー",
+      "from": "reg",
+      "to": "entry"
+    },
+    {
+      "label": "エントリー→書類の結果",
+      "from": "entry",
+      "to": "doc.n"
+    },
+    {
+      "label": "書類の結果→1次予約",
+      "from": "doc.n",
+      "to": "first.d"
+    },
+    {
+      "label": "1次予約→1次の結果",
+      "from": "first.d",
+      "to": "first.n"
+    },
+    {
+      "label": "1次の結果→最終予約",
+      "from": "first.n",
+      "to": "final.d"
+    },
+    {
+      "label": "最終予約→最終の結果",
+      "from": "final.d",
+      "to": "final.n"
+    },
+    {
+      "label": "最終の結果→内定承諾",
+      "from": "final.n",
+      "to": "accept.d"
+    },
+    {
+      "label": "エントリー→内定承諾",
+      "from": "entry",
+      "to": "accept.d",
+      "total": true
+    }
   ],
   "_leadtimes": "日付の書き方：reg＝情報登録日、entry＝エントリー日、X.d＝選考ステップXの日時（面接は予約日）、X.n＝結果連絡日。両方ある人だけで中央値と平均を出す",
   "smallRate": 5,
-  "_smallRate": "この件数より少ない率は画面で灰色にする（少ない件数で率がぶれやすいため）"
+  "_smallRate": "この件数より少ない率は画面で灰色にする（少ない件数で率がぶれやすいため）",
+  "flow": {
+    "counted": [
+      "1次面接",
+      "最終面接"
+    ],
+    "merge": [
+      "カジュアル面談"
+    ]
+  },
+  "_flow": "選考フローのパターンの数え方の初めの値（ヒアリング：1次と最終だけを数え、間の面接の回数やカジュアル面談はパターンの違いにしない）。画面の設定で変えられる"
 }

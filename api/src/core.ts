@@ -4,8 +4,9 @@
  */
 import type { DataSource } from './data-core.js';
 import { METRICS, type RoleRule } from './metrics.js';
+import type { ClientSettings } from './settings.js';
 import { MID_METRICS, type MidPrepared, parseMidFilters } from './midcareer.js';
-import { applyFilters, type Filters, parseFilters, type Prepared, SELECTION_METRICS } from './selection.js';
+import { applyFilters, type Filters, parseFilters, type Prepared, SELECTION_METRICS, selectionFlow } from './selection.js';
 
 /** ログイン済みの証明（Firebase Authenticationのトークン）から分かる閲覧者の情報 */
 export interface Viewer {
@@ -104,22 +105,12 @@ export function handleApi(
   query: Record<string, unknown>,
   data: DataSource,
   perms: Permissions,
+  /** 画面から保存した会社ごとの設定（目標・予算・選考フローの数え方） */
+  settings: Record<string, ClientSettings> = {},
 ): ApiResult {
   const role = perms.roles[viewer.role];
   const clients = data.clients();
-
-  /** どの会社のデータを見せるかは、ブラウザの指定ではなく証明の中身で決める */
-  function resolveClient(requested?: string): string | null {
-    if (!role) return null;
-    if (role.allClients) {
-      const id = requested ?? Object.keys(clients)[0];
-      return clients[id] ? id : null;
-    }
-    if (!viewer.clientId || !clients[viewer.clientId]) return null;
-    // 自社担当以外が別の会社を指定してきても、証明に書かれた会社しか使わない
-    if (requested && requested !== viewer.clientId) return null;
-    return viewer.clientId;
-  }
+  const resolveClient = (requested?: string) => resolveClientId(viewer, role, data, requested);
 
   if (path === 'me') {
     if (!role) return deny(viewer.unverified ? 'メールアドレスの確認が済んでいません。届いた確認メールのリンクを開いてから、もう一度ログインしてください' : '権限が設定されていません');
@@ -141,6 +132,7 @@ export function handleApi(
         metrics: role.metrics,
         canSeeCost: role.canSeeCost,
         canManageUsers: !!role.canManageUsers,
+        canEditSettings: !!role.canEditSettings,
         clients: list,
       },
     };
@@ -163,13 +155,14 @@ export function handleApi(
     // 予算（費用）は、費用を見られる権限の人にだけ返す
     if (metric === 'midBudget' && !role.canSeeCost) return deny('この指標を見る権限がありません');
     const filters = parseMidFilters(query);
-    const view = typeof query.view === 'string' ? query.view.slice(0, 20) : '';
+    const extra = extraQuery(query);
     const minCellSize = role.allClients ? 0 : (clients[clientId].minCellSize ?? perms.minCellSize);
+    const cs = settings[clientId];
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
-    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, view, filters.fy ?? '', sortedValues(filters.values)]);
+    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, extra, cs?.updatedAt ?? '', filters.fy ?? '', sortedValues(filters.values)]);
     return {
       status: 200,
-      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, view })),
+      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, settings: cs, query: extra })),
     };
   }
 
@@ -180,6 +173,12 @@ export function handleApi(
     const filters = parseFilters(query);
     const minCellSize = role.allClients ? 0 : perms.minCellSize;
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
+    if (metric === 'flowPatterns') {
+      const extra = extraQuery(query);
+      const cs = settings[clientId];
+      const key = JSON.stringify([metric, minCellSize, extra, cs?.updatedAt ?? '', sortedValues(filters.values), filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+      return { status: 200, body: cachedAnswer(selection, key, () => selectionFlow(selection, applyFilters(selection, filters), cs?.flow, extra, minCellSize)) };
+    }
     return { status: 200, body: cachedMetric(selection, metric, filters, minCellSize) };
   }
   if (!METRICS[metric]) return deny('この指標を見る権限がありません');
@@ -190,6 +189,34 @@ export function handleApi(
   // 閲覧の記録（誰が・いつ・どの会社の・何を見たか）
   console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, month }));
   return { status: 200, body: METRICS[metric]({ client, info: clients[clientId], month, role, minCellSize: perms.minCellSize }) };
+}
+
+/** どの会社のデータを見せるかは、ブラウザの指定ではなく証明の中身で決める */
+export function resolveClientId(viewer: Viewer, role: RoleRule | undefined, data: DataSource, requested?: string): string | null {
+  const clients = data.clients();
+  if (!role) return null;
+  if (role.allClients) {
+    const id = requested ?? Object.keys(clients)[0];
+    return clients[id] ? id : null;
+  }
+  if (!viewer.clientId || !clients[viewer.clientId]) return null;
+  // 自社担当以外が別の会社を指定してきても、証明に書かれた会社しか使わない
+  if (requested && requested !== viewer.clientId) return null;
+  return viewer.clientId;
+}
+
+/** 指標ごとの追加の指定（一覧の種類、選考フローのプレビュー）だけを取り出す。長さと数を制限する */
+function extraQuery(q: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (typeof q.view === 'string') out.view = q.view.slice(0, 20);
+  if (q.preview === '1') {
+    out.preview = '1';
+    for (const k of ['counted', 'merge']) {
+      const v = q[k];
+      out[k] = (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === 'string' && x.length <= 60).slice(0, 60).sort();
+    }
+  }
+  return out;
 }
 
 /**

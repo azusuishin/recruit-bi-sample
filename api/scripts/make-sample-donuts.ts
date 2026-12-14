@@ -99,6 +99,11 @@ function make(reg: string, fy: number): MidCandidate {
     state: '選考中',
     current: '情報登録',
     steps: {},
+    flow: [],
+  };
+  const flow = c.flow!;
+  const add = (name: string, times = 1) => {
+    for (let i = 0; i < times; i++) flow.push(name);
   };
   const stop = (state: string) => {
     c.state = state;
@@ -111,6 +116,7 @@ function make(reg: string, fy: number): MidCandidate {
     if (future(start)) return null;
     const s: MidStep = { d: start, ...(by ? { by } : {}) };
     c.steps[key] = s;
+    add(key === 'doc' ? '書類選考' : key === 'first' ? '1次面接' : key === 'second' ? '2次面接' : '最終面接');
     c.current = label;
     const n = addDays(start, key === 'doc' ? between(2, 9) : between(1, 6));
     if (future(n)) return s;
@@ -125,12 +131,15 @@ function make(reg: string, fy: number): MidCandidate {
   c.entry = reg;
   c.current = 'エントリー';
   if (rnd() < 0.015) return stop('辞退');
+  // カジュアル面談（紹介会社・スカウト経由で多い。2〜3回続けて行う人もいる）
+  if (rnd() < (route.type === '紹介会社' || route.type === 'DR' ? 0.35 : 0.1)) add('カジュアル面談', weighted([[1, 70], [2, 25], [3, 5]]));
 
   const doc = step('doc', '書類選考', c.entry, route.doc * (fy === 2026 ? 0.97 : 1), 0.02);
   if (!doc || !doc.r) return c;
   if (doc.r !== 'pass') return stop(doc.r === 'decline' ? '辞退' : '見送り');
 
   if (rnd() < 0.18) return stop('辞退'); // 書類通過後、面接を組む前に辞退
+  if (job.cat.includes('エンジニア') && rnd() < 0.45) add('適性検査');
   // 1次面接（今年度は通過率が少し下がっている）
   const first = step('first', '★１次面接', addDays(doc.n!, between(2, 12)), fy === 2026 ? 0.43 : 0.5, 0.08, pick(INTERVIEWERS));
   if (!first || !first.r) return c;
@@ -142,7 +151,10 @@ function make(reg: string, fy: number): MidCandidate {
     if (!second || !second.r) return c;
     if (second.r !== 'pass') return stop(second.r === 'decline' ? '辞退' : '見送り');
     last = second;
+    if (job.dept === 'コーポレート' && rnd() < 0.4) add('3次面接');
   }
+  // 最終面接の前に、もう一度カジュアル面談をはさむ人（条件のすり合わせなど）
+  if (rnd() < 0.08) add('カジュアル面談');
   // 最終面接を受けずに内定する人（ごく少し）
   const skipFinal = rnd() < 0.03;
   if (!skipFinal) {
@@ -151,6 +163,7 @@ function make(reg: string, fy: number): MidCandidate {
     if (!final || !final.r) return c;
     if (final.r !== 'pass') return stop(final.r === 'decline' ? '辞退' : '見送り');
     last = final;
+    if (rnd() < 0.04) add('最終面接2');
   }
   if (rnd() < 0.06) return stop('見送り');
   const offerDay = addDays(last.n!, between(0, 4));

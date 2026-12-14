@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
+import { BudgetEditor, type StageOption, TargetEditor } from './PlanEditor';
 import type { Budget, BudgetLine, Channel, Hidden, Job, List, Monthly, MonthRow, Overview, Person, Tally, Target } from './types';
 
 const INK = '#17181C';
@@ -21,6 +22,18 @@ const days = (v: number | null) => (v === null ? '—' : `${v.toFixed(v % 1 ? 1 
 const ymd = (d: string) => d.replaceAll('-', '/');
 
 type Props = { q: string; onError: (m: string) => void };
+
+/** 目標・予算を画面から入力するための情報 */
+export interface EditProps {
+  canEdit: boolean;
+  clientId: string;
+  fy: number;
+  fyLabel: string;
+  depts: string[];
+  routes: string[];
+  stages: StageOption[];
+  onSaved: () => void;
+}
 
 /** 指標1つ分を取ってくる。条件が変わったら取り直す（前の数字は残したまま差し替える） */
 function useMetric<T>(metric: string, q: string, onError: (m: string) => void): T | undefined {
@@ -694,7 +707,7 @@ export function ListPage({ q, onError }: Props) {
 }
 
 /* =================== 段階2：目標との比較 =================== */
-function Locked({ stage, need }: { stage: number; need: string[] }) {
+function Locked({ stage, need, action }: { stage: number; need: string[]; action?: ReactNode }) {
   return (
     <div className="mid-locked">
       <span className="mid-stage big">段階{stage}　未解放</span>
@@ -704,16 +717,40 @@ function Locked({ stage, need }: { stage: number; need: string[] }) {
           <li key={n}>{n}</li>
         ))}
       </ul>
+      {action}
       <p className="mid-note">ATSのデータだけで出せる画面（段階1）は、ほかのタブで見られます。</p>
     </div>
   );
 }
 
-export function TargetPage({ q, onError, filtered }: Props & { filtered: boolean }) {
+export function TargetPage({ q, onError, filtered, edit }: Props & { filtered: boolean; edit: EditProps }) {
   const d = useMetric<Target>('midTarget', q, onError);
+  const [open, setOpen] = useState(false);
   if (!d) return <Skel h={600} />;
+  const editor = open && (
+    <TargetEditor
+      clientId={edit.clientId}
+      fy={edit.fy}
+      fyLabel={edit.fyLabel}
+      initial={d.available ? d.plan : undefined}
+      depts={edit.depts}
+      stages={edit.stages}
+      onClose={() => setOpen(false)}
+      onSaved={edit.onSaved}
+    />
+  );
+  const button = edit.canEdit && (
+    <button className="mid-edit" onClick={() => setOpen(true)}>
+      {d.available ? '目標を直す' : `${d.fyLabel}の目標を入力する`}
+    </button>
+  );
   if (!d.available)
-    return <Locked stage={2} need={[`${d.fyLabel}の内定承諾の目標人数（事業部ごと）`, '段階ごとの目標通過率（任意。あると段階ごとの目標人数を出せます）']} />;
+    return (
+      <>
+        <Locked stage={2} need={[`${d.fyLabel}の内定承諾の目標人数（事業部ごと）`, '段階ごとの目標通過率（任意。あると段階ごとの目標人数を出せます）']} action={button} />
+        {editor}
+      </>
+    );
   const o = d.overall;
   const option: EChartsOption = {
     grid: { left: 36, right: 12, top: 30, bottom: 24 },
@@ -729,7 +766,9 @@ export function TargetPage({ q, onError, filtered }: Props & { filtered: boolean
   const behind = o.accepted < o.pace;
   return (
     <>
+      {editor}
       <div className="mid-hero">
+        {button && <div className="mid-edit-row">{button}<span className="mid-note">{d.planNote ? 'いまはダミーの目標です。保存すると入力した目標に置きかわります' : '保存した目標で計算しています'}</span></div>}
         <p className="mid-finding">
           {d.fyLabel}の目標 <b>{num(o.target)}人</b> に対して、いまの内定承諾は <b>{num(o.accepted)}人</b>（{pct(o.achievement)}）。年度の{pct(d.elapsed, 0)}が過ぎ、
           {behind ? (
@@ -842,8 +881,9 @@ export function TargetPage({ q, onError, filtered }: Props & { filtered: boolean
 }
 
 /* =================== 段階3：予算 =================== */
-export function BudgetPage({ q, onError, filtered }: Props & { filtered: boolean }) {
+export function BudgetPage({ q, onError, filtered, edit }: Props & { filtered: boolean; edit: EditProps }) {
   const d = useMetric<Budget>('midBudget', q, onError);
+  const [open, setOpen] = useState(false);
   const [axis, setAxis] = useState<'media' | 'routeType'>('media');
   const [level, setLevel] = useState<'major' | 'minor'>('minor');
   const [shown, setShown] = useState<string[] | null>(null);
@@ -868,7 +908,30 @@ export function BudgetPage({ q, onError, filtered }: Props & { filtered: boolean
 
   if (!d) return <Skel h={600} />;
   if (d.suppressed) return <div className="mid-empty">予算は、費用を見られる権限の人だけが見られます</div>;
-  if (!d.available) return <Locked stage={3} need={[`${d.fyLabel}の全体予算`, '媒体ごとの費用（媒体名と大項目）', '媒体以外の費用（採用代行・人件費など。任意）', '表示する単価と目標単価（任意）']} />;
+  const editor = open && (
+    <BudgetEditor
+      clientId={edit.clientId}
+      fy={edit.fy}
+      fyLabel={edit.fyLabel}
+      initial={d.available ? d.plan : undefined}
+      routes={edit.routes}
+      stages={edit.stages}
+      onClose={() => setOpen(false)}
+      onSaved={edit.onSaved}
+    />
+  );
+  const button = edit.canEdit && (
+    <button className="mid-edit" onClick={() => setOpen(true)}>
+      {d.available ? '予算を直す' : `${d.fyLabel}の予算を入力する`}
+    </button>
+  );
+  if (!d.available)
+    return (
+      <>
+        <Locked stage={3} need={[`${d.fyLabel}の全体予算`, '媒体ごとの費用（媒体名と大項目）', '媒体以外の費用（採用代行・人件費など。任意）', '表示する単価と目標単価（任意）']} action={button} />
+        {editor}
+      </>
+    );
 
   const k = d.kpi;
   const over = (k.rate ?? 0) > 100;
@@ -906,6 +969,13 @@ export function BudgetPage({ q, onError, filtered }: Props & { filtered: boolean
   const seen = new Set<string>();
   return (
     <>
+      {editor}
+      {button && (
+        <div className="mid-edit-row">
+          {button}
+          <span className="mid-note">{d.planNote ? 'いまはダミーの予算です。保存すると入力した予算に置きかわります' : '保存した予算で計算しています'}</span>
+        </div>
+      )}
       <div className="mid-budget-kpis">
         <Kpi label="全体予算" value={man(k.budget)} sub={d.fyLabel} />
         <Kpi label="かかった費用" value={man(k.spent)} sub="媒体費＋媒体以外の費用" />

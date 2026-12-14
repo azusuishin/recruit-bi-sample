@@ -2,6 +2,7 @@
  * 新卒の選考状況（候補者1人1行・段階ごとの到達日）から、BIの各グラフの数字を作る。
  * 計算式は会社ごとの設定ファイル（config/formulas/*.json）に書き、ここは共通の数え方だけを持つ。
  */
+import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, parseFlowPreview } from './flow.js';
 
 /** 取り込み後の候補者1人分（氏名・連絡先・生年月日は持たない） */
 export interface Candidate {
@@ -51,6 +52,12 @@ export interface Formula {
   jobTypeKeywords?: JobTypeKeyword[];
   dev52?: { threshold: number };
   hirameki?: HiramekiRule;
+  /** 選考フローのパターンに使う選考の種類：その選考の到達点のどれかに着いていれば「通った」とし、最初の到達日で並べる */
+  flowSteps?: { name: string; milestones: string[] }[];
+  /** 選考フローの数え方（画面で保存した設定が無いときに使う） */
+  flow?: FlowSettings;
+  /** パターンごとの結果に使う段階（内定・内定承諾にあたる段階の key） */
+  flowOutcome?: { offer: string; accept: string };
 }
 
 export interface JobTypeKeyword {
@@ -522,6 +529,24 @@ function buildOptions({ p, minCellSize }: SelectionCtx) {
   };
 }
 
+/** 選考フローのパターン（設定画面のプレビューにも使う） */
+export function selectionFlow(p: Prepared, rows: Row[], saved: FlowSettings | undefined, query: Record<string, unknown>, minCellSize: number) {
+  const steps = p.data.formula.flowSteps ?? [];
+  const out = p.data.formula.flowOutcome;
+  const people: FlowPerson[] = rows.map((r) => {
+    const seq = steps
+      .map((st) => ({ name: st.name, d: st.milestones.map((m) => r.c.milestones[m]).filter(Boolean).sort()[0] }))
+      .filter((x): x is { name: string; d: string } => !!x.d)
+      .sort((a, b) => a.d.localeCompare(b.d))
+      .map((x) => x.name);
+    return { seq, offer: !!out && has(p, r, out.offer), accept: !!out && has(p, r, out.accept) };
+  });
+  const kinds = flowKinds(people);
+  const current = saved ?? p.data.formula.flow ?? { counted: kinds.map((k) => k.name), merge: [] };
+  const preview = parseFlowPreview(query, new Set(kinds.map((k) => k.name)));
+  return { suppressed: false, kinds, saved: current, preview: !!preview, ...flowPatterns(people, preview ?? current, { minCellSize }) };
+}
+
 export const SELECTION_METRICS: Record<string, (ctx: SelectionCtx) => unknown> = {
   options,
   progress,
@@ -531,4 +556,6 @@ export const SELECTION_METRICS: Record<string, (ctx: SelectionCtx) => unknown> =
   interviewers,
   jobTypes,
   studentBands,
+  // 選考フローのパターンは設定と画面の指定を使うので、core.ts で selectionFlow を呼ぶ（ここは権限の確認用の印）
+  flowPatterns: () => null,
 };

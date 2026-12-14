@@ -45,7 +45,7 @@ console.log(`読み込んだファイル：${files.length}件、中途の候補�
 console.log(`除いた行：新卒・インターン ${skipped.notMid}、テスト用 ${skipped.test}、日付なし ${skipped.noDate}`);
 console.log(`求人カテゴリが対応表に無い：${result.noCategory}人、経路の種類が対応表に無い：${result.noRouteType}人`);
 if (result.unknownSteps.size) {
-  console.log(`段階に当てはめなかったステップ名：${[...result.unknownSteps].map(([k, n]) => `${k}（${n}）`).join('、')}`);
+  console.log(`段階に当てはめなかったステップ名（選考フローのパターンには使います）：${[...result.unknownSteps].map(([k, n]) => `${k}（${n}）`).join('、')}`);
 }
 
 const planFile = args.plan || path.resolve(process.cwd(), 'data/sample/donuts-mid-plan.json');

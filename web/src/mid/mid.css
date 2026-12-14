@@ -196,3 +196,6 @@
   .mid-skel, .mid-kpi { animation: none; }
 }
 .mid-pie li.muted { display: block; }
+.mid-edit { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 13px; }
+.mid-edit-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mid-edit-row .mid-note { margin: 0; }

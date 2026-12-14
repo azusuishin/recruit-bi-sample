@@ -7,6 +7,8 @@
  *   段階2（目標）… データに targets（年度ごとの採用目標）があるときだけ midTarget が数字を返す
  *   段階3（予算）… データに budget（年度ごとの予算と費用）があるときだけ midBudget が数字を返す（費用を見られる権限のみ）
  */
+import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, parseFlowPreview } from './flow.js';
+import type { ClientSettings } from './settings.js';
 
 /** 選考ステップ1つ分。r が無いものは選考中（結果がまだ） */
 export interface MidStep {
@@ -43,6 +45,8 @@ export interface MidCandidate {
   /** いまの段階（ATSの「現在のステップ」） */
   current?: string;
   steps: Partial<Record<StepKey, MidStep>>;
+  /** 通った選考ステップの名前（早い順。カジュアル面談・適性検査なども含む）。選考フローのパターンに使う */
+  flow?: string[];
 }
 
 export interface MidStageRule {
@@ -61,6 +65,8 @@ export interface MidFormula {
   drops: { key: string; label: string }[];
   leadtimes: { label: string; from: string; to: string; total?: boolean }[];
   smallRate?: number;
+  /** 選考フローのパターンの数え方（画面で保存した設定が無いときに使う） */
+  flow?: FlowSettings;
 }
 
 /** 段階2：年度ごとの採用目標（入力シートまたは設定画面から） */
@@ -232,6 +238,18 @@ export interface MidCtx {
   f: MidFilters;
   minCellSize: number;
   canSeeCost: boolean;
+  /** 画面から保存した設定（目標・予算・選考フローの数え方） */
+  settings?: ClientSettings;
+  /** 一覧の種類など、指標ごとの追加の指定 */
+  query?: Record<string, unknown>;
+}
+
+/** 年度の目標・予算：画面で保存したものを優先し、無ければデータに入っているもの（ダミーなど） */
+function planOf<K extends 'targets' | 'budget'>(ctx: MidCtx, key: K, fy: number) {
+  const saved = ctx.settings?.[key]?.[String(fy)];
+  if (saved) return { value: saved as NonNullable<MidData[K]>[string], fromSettings: true };
+  const v = ctx.p.data[key]?.[String(fy)];
+  return v ? { value: v as NonNullable<MidData[K]>[string], fromSettings: false } : null;
 }
 
 /**
@@ -253,14 +271,15 @@ const hidden = (minCellSize: number) => ({ suppressed: true as const, minCellSiz
 const fyLabel = (fy: number) => `${fy}年度`;
 
 /** 絞り込みの選択肢と、年度の一覧 */
-const optionsCache = new WeakMap<MidPrepared, Map<number, unknown>>();
+const optionsCache = new WeakMap<MidPrepared, Map<string, unknown>>();
 export function midOptions(ctx: MidCtx) {
   let m = optionsCache.get(ctx.p);
   if (!m) optionsCache.set(ctx.p, (m = new Map()));
-  if (!m.has(ctx.minCellSize)) m.set(ctx.minCellSize, buildOptions(ctx));
-  return m.get(ctx.minCellSize);
+  const key = `${ctx.minCellSize}/${ctx.settings?.updatedAt ?? ''}`;
+  if (!m.has(key)) m.set(key, buildOptions(ctx));
+  return m.get(key);
 }
-function buildOptions({ p, minCellSize }: MidCtx) {
+function buildOptions({ p, minCellSize, settings }: MidCtx) {
   const dims = MID_DIMS.map((d, di) => {
     const m = new Map<string, number>();
     for (const r of p.rows) m.set(r.dims[di], (m.get(r.dims[di]) ?? 0) + 1);
@@ -280,11 +299,12 @@ function buildOptions({ p, minCellSize }: MidCtx) {
     formulaStatus: p.data.formula.status,
     currentFy: p.currentFy,
     years,
+    stages: p.data.formula.stages.map((st, i) => ({ key: st.key, label: st.label, from: p.fromIdx[i] < 0 ? '' : p.data.formula.stages[p.fromIdx[i]].label })),
     dims,
     unlocked: {
       base: true,
-      targets: Object.keys(p.data.targets ?? {}).length > 0,
-      budget: Object.keys(p.data.budget ?? {}).length > 0,
+      targets: Object.keys(p.data.targets ?? {}).length > 0 || Object.keys(settings?.targets ?? {}).length > 0,
+      budget: Object.keys(p.data.budget ?? {}).length > 0 || Object.keys(settings?.budget ?? {}).length > 0,
     },
   };
 }
@@ -587,10 +607,10 @@ export const LIST_VIEWS = [
 const LIST_MAX = 300;
 
 /** 候補者一覧（氏名は出さない。候補者IDでATSの画面を開いて確認する）。多くても300件まで */
-export function midList(ctx: MidCtx & { view?: string }) {
+export function midList(ctx: MidCtx) {
   const { p } = ctx;
   const { cur } = scope(ctx);
-  const view = LIST_VIEWS.find((v) => v.key === ctx.view) ?? LIST_VIEWS[0];
+  const view = LIST_VIEWS.find((v) => v.key === ctx.query?.view) ?? LIST_VIEWS[0];
   const pick = (r: Row): string | undefined => {
     if (view.key === 'entry') return has(p, r, 'entry') ? r.c.entry : undefined;
     if (view.key === 'offer') return has(p, r, 'offer') ? (r.c.steps.offer?.d ?? '') : undefined;
@@ -633,8 +653,9 @@ function elapsedShare(p: MidPrepared, fy: number): number {
 export function midTarget(ctx: MidCtx) {
   const { p, minCellSize } = ctx;
   const { fy, base, cur } = scope(ctx);
-  const t = p.data.targets?.[String(fy)];
-  if (!t) return { suppressed: false, available: false as const, fyLabel: fyLabel(fy) };
+  const plan = planOf(ctx, 'targets', fy);
+  if (!plan) return { suppressed: false, available: false as const, fyLabel: fyLabel(fy) };
+  const t = plan.value;
   const st = p.data.formula.stages;
   const ai = st.findIndex((s) => s.key === 'accept');
   const share = elapsedShare(p, fy);
@@ -741,7 +762,9 @@ export function midTarget(ctx: MidCtx) {
     rows,
     stages,
     cumulative,
-    planNote: p.data.planNote ?? '',
+    planNote: plan.fromSettings ? '' : (p.data.planNote ?? ''),
+    /** 設定画面の初めの値に使う、この年度の目標そのもの */
+    plan: t,
   };
 }
 
@@ -750,8 +773,9 @@ export function midBudget(ctx: MidCtx) {
   const { p } = ctx;
   if (!ctx.canSeeCost) return { suppressed: true as const, minCellSize: 0 };
   const fy = ctx.f.fy ?? p.currentFy;
-  const b = p.data.budget?.[String(fy)];
-  if (!b) return { suppressed: false, available: false as const, fyLabel: fyLabel(fy) };
+  const plan = planOf(ctx, 'budget', fy);
+  if (!plan) return { suppressed: false, available: false as const, fyLabel: fyLabel(fy) };
+  const b = plan.value;
   // 費用は会社全体でかかるので、事業部などの絞り込みはかけず、年度だけで数える
   const cur = p.rows.filter((r) => r.fy === fy);
   const st = p.data.formula.stages;
@@ -845,11 +869,39 @@ export function midBudget(ctx: MidCtx) {
     total,
     allocNote,
     others: b.others.map((o) => ({ label: o.label, cost: o.cost, link: o.link === 'all' ? '全体' : o.link })),
-    planNote: p.data.planNote ?? '',
+    planNote: plan.fromSettings ? '' : (p.data.planNote ?? ''),
+    /** 設定画面の初めの値に使う、この年度の予算そのもの */
+    plan: b,
   };
 }
 
-export const MID_METRICS: Record<string, (ctx: MidCtx & { view?: string }) => unknown> = {
+const STEP_LABELS: Record<string, string> = { doc: '書類選考', first: '1次面接', second: '2次面接', final: '最終面接' };
+/** 選考ステップの並び。取り込みで flow があればそれを、無ければ5つの段階から作る */
+function seqOf(c: MidCandidate): string[] {
+  if (c.flow) return c.flow;
+  return (['doc', 'first', 'second', 'final'] as const).filter((k) => c.steps[k]).map((k) => STEP_LABELS[k]);
+}
+
+/** 選考フローのパターン（設定画面のプレビューにも使う：preview=1 と counted・merge を渡すと、保存前の数え方で数える） */
+export function midFlow(ctx: MidCtx) {
+  const { p, minCellSize } = ctx;
+  const { cur } = scope(ctx);
+  const people: FlowPerson[] = cur.map((r) => ({ seq: seqOf(r.c), offer: has(p, r, 'offer'), accept: has(p, r, 'accept') }));
+  const kinds = flowKinds(people);
+  const saved = ctx.settings?.flow ?? p.data.formula.flow ?? { counted: kinds.map((k) => k.name), merge: [] };
+  const preview = parseFlowPreview(ctx.query ?? {}, new Set(kinds.map((k) => k.name)));
+  return {
+    suppressed: false,
+    kinds,
+    saved,
+    savedAt: ctx.settings?.flow ? (ctx.settings.updatedAt ?? '') : '',
+    preview: !!preview,
+    ...flowPatterns(people, preview ?? saved, { minCellSize }),
+  };
+}
+
+export const MID_METRICS: Record<string, (ctx: MidCtx) => unknown> = {
+  midFlow,
   midOptions,
   midOverview,
   midChannel,
