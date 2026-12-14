@@ -47,7 +47,7 @@ export interface Me {
   metrics: string[];
   canSeeCost: boolean;
   canManageUsers?: boolean;
-  clients: { id: string; name: string; dashboard: 'monthly' | 'selection'; cohortLabel: string; months: string[] }[];
+  clients: { id: string; name: string; dashboard: 'monthly' | 'selection' | 'mid'; cohortLabel: string; months: string[] }[];
 }
 
 export interface Summary {

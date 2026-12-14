@@ -4,6 +4,7 @@
  */
 import type { DataSource } from './data-core.js';
 import { METRICS, type RoleRule } from './metrics.js';
+import { MID_METRICS, type MidPrepared, parseMidFilters } from './midcareer.js';
 import { applyFilters, type Filters, parseFilters, type Prepared, SELECTION_METRICS } from './selection.js';
 
 /** ログイン済みの証明（Firebase Authenticationのトークン）から分かる閲覧者の情報 */
@@ -149,11 +150,28 @@ export function handleApi(
   if (!m) return deny('見つかりません', 404);
   // 指標名だけを受け付け、グラフ1つ分の数字だけを返す
   const metric = m[1];
-  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric])) {
+  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric] || MID_METRICS[metric])) {
     return deny('この指標を見る権限がありません');
   }
   const clientId = resolveClient(typeof query.client === 'string' ? query.client : undefined);
   if (!clientId) return deny('この会社のデータを見る権限がありません');
+
+  // 中途採用の画面：年度と絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
+  const mid = data.mid(clientId);
+  if (mid) {
+    if (!MID_METRICS[metric]) return deny('この指標を見る権限がありません');
+    // 予算（費用）は、費用を見られる権限の人にだけ返す
+    if (metric === 'midBudget' && !role.canSeeCost) return deny('この指標を見る権限がありません');
+    const filters = parseMidFilters(query);
+    const view = typeof query.view === 'string' ? query.view.slice(0, 20) : '';
+    const minCellSize = role.allClients ? 0 : (clients[clientId].minCellSize ?? perms.minCellSize);
+    console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
+    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, view, filters.fy ?? '', sortedValues(filters.values)]);
+    return {
+      status: 200,
+      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, view })),
+    };
+  }
 
   // 新卒の選考状況の画面：絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
   const selection = data.selection(clientId);
@@ -179,27 +197,35 @@ export function handleApi(
  * データが読み直されると（Prepared が新しくなると）古い答えは自然に捨てられる。
  * 答えは会社のデータごとに分けて持つので、ほかの会社の人に返ることはない。
  */
-const answerCache = new WeakMap<Prepared, Map<string, unknown>>();
+const answerCache = new WeakMap<object, Map<string, unknown>>();
 const ANSWER_CACHE_MAX = 300;
-function cachedMetric(p: Prepared, metric: string, filters: Filters, minCellSize: number): unknown {
-  let cache = answerCache.get(p);
-  if (!cache) answerCache.set(p, (cache = new Map()));
-  const values = Object.fromEntries(
-    Object.entries(filters.values)
-      .map(([k, v]) => [k, [...(v ?? [])].sort()] as [string, string[]])
-      .sort((x, y) => x[0].localeCompare(y[0])),
-  );
-  const key = JSON.stringify([metric, minCellSize, values, filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+function cachedAnswer(data: Prepared | MidPrepared, key: string, compute: () => unknown): unknown {
+  let cache = answerCache.get(data);
+  if (!cache) answerCache.set(data, (cache = new Map()));
   if (cache.has(key)) {
     const hit = cache.get(key);
     cache.delete(key);
     cache.set(key, hit); // 最近使ったものを後ろへ
     return hit;
   }
-  const body = SELECTION_METRICS[metric]({ p, rows: applyFilters(p, filters), minCellSize });
+  const body = compute();
   cache.set(key, body);
   if (cache.size > ANSWER_CACHE_MAX) cache.delete(cache.keys().next().value!);
   return body;
+}
+
+/** 絞り込みの値を、並び順に関係なく同じ形にする（答えを取っておくときの目印） */
+function sortedValues(values: Record<string, string[] | undefined>) {
+  return Object.fromEntries(
+    Object.entries(values)
+      .map(([k, v]) => [k, [...(v ?? [])].sort()] as [string, string[]])
+      .sort((x, y) => x[0].localeCompare(y[0])),
+  );
+}
+
+function cachedMetric(p: Prepared, metric: string, filters: Filters, minCellSize: number): unknown {
+  const key = JSON.stringify([metric, minCellSize, sortedValues(filters.values), filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+  return cachedAnswer(p, key, () => SELECTION_METRICS[metric]({ p, rows: applyFilters(p, filters), minCellSize }));
 }
 
 /** 自社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う */

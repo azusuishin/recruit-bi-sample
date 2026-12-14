@@ -1,0 +1,294 @@
+{
+  "_説明": "DONUTS様 中途の目標（段階2）と予算（段階3）のダミー。ヒアリングで受け取った体裁を想定した架空の値。本物を受け取ったら、同じ形のファイルを data/private/ に置き、取り込みの --plan で指定する（GitHubには入れない）。金額の単位は万円。",
+  "planNote": "目標と予算はダミーの値です（ヒアリングで受け取る想定の形）",
+  "targets": {
+    "2025": {
+      "byDept": {
+        "ゲーム": 20,
+        "ジョブカン": 28,
+        "ミクチャ": 8,
+        "出版": 4,
+        "コーポレート": 6,
+        "BACKS": 6
+      },
+      "stageRates": {
+        "entry": 99,
+        "doc": 98,
+        "docPass": 17,
+        "first": 78,
+        "firstPass": 48,
+        "final": 72,
+        "finalPass": 56,
+        "offer": 100,
+        "accept": 80
+      }
+    },
+    "2026": {
+      "byDept": {
+        "ゲーム": 20,
+        "ジョブカン": 26,
+        "ミクチャ": 8,
+        "出版": 4,
+        "コーポレート": 6,
+        "BACKS": 6
+      },
+      "stageRates": {
+        "entry": 99,
+        "doc": 98,
+        "docPass": 17,
+        "first": 78,
+        "firstPass": 48,
+        "final": 72,
+        "finalPass": 56,
+        "offer": 100,
+        "accept": 80
+      }
+    }
+  },
+  "budget": {
+    "2025": {
+      "total": 9500,
+      "media": [
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社A",
+          "cost": 1450
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社B",
+          "cost": 1180
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社C",
+          "cost": 960
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社D",
+          "cost": 640
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社E",
+          "cost": 520
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体A",
+          "cost": 720
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体B",
+          "cost": 480
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体C",
+          "cost": 300
+        },
+        {
+          "cat": "スカウト",
+          "name": "スカウト媒体A",
+          "cost": 600
+        },
+        {
+          "cat": "スカウト",
+          "name": "スカウト媒体B",
+          "cost": 360
+        },
+        {
+          "cat": "リファラル",
+          "name": "社員紹介",
+          "cost": 210
+        }
+      ],
+      "others": [
+        {
+          "label": "採用代行（RPO）",
+          "cost": 840,
+          "link": "all"
+        },
+        {
+          "label": "人事の人件費",
+          "cost": 960,
+          "link": "all"
+        },
+        {
+          "label": "スカウト代行",
+          "cost": 240,
+          "link": "スカウト媒体A"
+        }
+      ],
+      "alloc": "entries",
+      "units": [
+        {
+          "stage": "entry",
+          "label": "エントリー単価",
+          "scope": "all",
+          "target": 45000,
+          "show": true
+        },
+        {
+          "stage": "docPass",
+          "label": "書類通過単価",
+          "scope": "all",
+          "target": null,
+          "show": false
+        },
+        {
+          "stage": "first",
+          "label": "1次面接単価",
+          "scope": "all",
+          "target": 400000,
+          "show": true
+        },
+        {
+          "stage": "final",
+          "label": "最終面接単価",
+          "scope": "all",
+          "target": null,
+          "show": false
+        },
+        {
+          "stage": "offer",
+          "label": "内定単価",
+          "scope": "all",
+          "target": 2500000,
+          "show": true
+        },
+        {
+          "stage": "accept",
+          "label": "承諾単価",
+          "scope": "all",
+          "target": 3500000,
+          "show": true
+        }
+      ]
+    },
+    "2026": {
+      "total": 10000,
+      "media": [
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社A",
+          "cost": 1180
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社B",
+          "cost": 870
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社C",
+          "cost": 1020
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社D",
+          "cost": 420
+        },
+        {
+          "cat": "人材紹介",
+          "name": "紹介会社E",
+          "cost": 380
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体A",
+          "cost": 560
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体B",
+          "cost": 360
+        },
+        {
+          "cat": "求人掲載",
+          "name": "媒体C",
+          "cost": 240
+        },
+        {
+          "cat": "スカウト",
+          "name": "スカウト媒体A",
+          "cost": 450
+        },
+        {
+          "cat": "スカウト",
+          "name": "スカウト媒体B",
+          "cost": 300
+        },
+        {
+          "cat": "リファラル",
+          "name": "社員紹介",
+          "cost": 150
+        }
+      ],
+      "others": [
+        {
+          "label": "採用代行（RPO）",
+          "cost": 630,
+          "link": "all"
+        },
+        {
+          "label": "人事の人件費",
+          "cost": 720,
+          "link": "all"
+        },
+        {
+          "label": "スカウト代行",
+          "cost": 180,
+          "link": "スカウト媒体A"
+        }
+      ],
+      "alloc": "entries",
+      "units": [
+        {
+          "stage": "entry",
+          "label": "エントリー単価",
+          "scope": "all",
+          "target": 45000,
+          "show": true
+        },
+        {
+          "stage": "docPass",
+          "label": "書類通過単価",
+          "scope": "all",
+          "target": null,
+          "show": false
+        },
+        {
+          "stage": "first",
+          "label": "1次面接単価",
+          "scope": "all",
+          "target": 400000,
+          "show": true
+        },
+        {
+          "stage": "final",
+          "label": "最終面接単価",
+          "scope": "all",
+          "target": null,
+          "show": false
+        },
+        {
+          "stage": "offer",
+          "label": "内定単価",
+          "scope": "all",
+          "target": 2500000,
+          "show": true
+        },
+        {
+          "stage": "accept",
+          "label": "承諾単価",
+          "scope": "media",
+          "target": 3500000,
+          "show": true
+        }
+      ]
+    }
+  }
+}

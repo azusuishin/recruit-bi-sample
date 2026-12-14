@@ -5,14 +5,17 @@
  * 実データは KV（PRIVATE）から読み、無ければ架空のサンプルを使う。
  */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import formulaDonutsMid from '../../api/config/formulas/donuts-mid.json';
 import formulaGenetec28 from '../../api/config/formulas/genetec-28.json';
 import permissionsJson from '../../api/config/permissions.json';
 import sampleClients from '../../api/data/sample/clients.json';
+import sampleDonutsMid from '../../api/data/sample/donuts-mid.json';
 import sampleGenetec28 from '../../api/data/sample/genetec-28.json';
 import sampleA from '../../api/data/sample/sample-a.json';
 import sampleB from '../../api/data/sample/sample-b.json';
 import { createRateLimiter, handleApi, handleUsers, type Permissions, resolveViewer, type TokenInfo, type UserEntry, type UserStore, type Viewer } from '../../api/src/core';
 import { buildDataSource, type DataSource } from '../../api/src/data-core';
+import type { MidFormula } from '../../api/src/midcareer';
 import type { Formula } from '../../api/src/selection';
 
 interface Env {
@@ -22,8 +25,8 @@ interface Env {
 }
 
 const perms = permissionsJson as unknown as Permissions;
-const formulas: Record<string, Formula> = { 'genetec-28': formulaGenetec28 as unknown as Formula };
-const samples: Record<string, unknown> = { 'genetec-28': sampleGenetec28, 'sample-a': sampleA, 'sample-b': sampleB };
+const formulas: Record<string, Formula | MidFormula> = { 'genetec-28': formulaGenetec28 as unknown as Formula, 'donuts-mid': formulaDonutsMid as unknown as MidFormula };
+const samples: Record<string, unknown> = { 'genetec-28': sampleGenetec28, 'donuts-mid': sampleDonutsMid, 'sample-a': sampleA, 'sample-b': sampleB };
 const limit = createRateLimiter(perms);
 
 // Firebaseの証明の検証用の公開鍵（Googleが公開しているもの）
