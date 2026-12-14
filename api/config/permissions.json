@@ -14,7 +14,16 @@
         "segments",
         "detail",
         "jobTypes",
-        "studentBands"
+        "studentBands",
+        "midOptions",
+        "midOverview",
+        "midChannel",
+        "midJob",
+        "midMonthly",
+        "midList",
+        "midTarget",
+        "midFlow",
+        "flowPatterns"
       ],
       "canSeeCost": false
     },
@@ -32,7 +41,18 @@
         "detail",
         "jobTypes",
         "studentBands",
-        "interviewers"
+        "interviewers",
+        "midOptions",
+        "midOverview",
+        "midChannel",
+        "midJob",
+        "midMonthly",
+        "midList",
+        "midTarget",
+        "midPerson",
+        "midBudget",
+        "midFlow",
+        "flowPatterns"
       ],
       "canSeeCost": true
     },
@@ -50,10 +70,22 @@
         "detail",
         "jobTypes",
         "studentBands",
-        "interviewers"
+        "interviewers",
+        "midOptions",
+        "midOverview",
+        "midChannel",
+        "midJob",
+        "midMonthly",
+        "midList",
+        "midTarget",
+        "midPerson",
+        "midBudget",
+        "midFlow",
+        "flowPatterns"
       ],
       "canSeeCost": true,
-      "allClients": true
+      "allClients": true,
+      "canEditSettings": true
     },
     "editor": {
       "label": "編集者",
@@ -69,11 +101,23 @@
         "detail",
         "jobTypes",
         "studentBands",
-        "interviewers"
+        "interviewers",
+        "midOptions",
+        "midOverview",
+        "midChannel",
+        "midJob",
+        "midMonthly",
+        "midList",
+        "midTarget",
+        "midPerson",
+        "midBudget",
+        "midFlow",
+        "flowPatterns"
       ],
       "canSeeCost": true,
       "allClients": true,
-      "canManageUsers": true
+      "canManageUsers": true,
+      "canEditSettings": true
     }
   },
   "minCellSize": 5,
@@ -85,5 +129,7 @@
     "azu-rite.co.jp"
   ],
   "_internalDomains": "この会社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う",
-  "_面接官": "面接官別分析（評価者の名前が出る）は、顧客の上長以上と自社担当だけが見られる"
+  "_面接官": "面接官別分析（評価者の名前が出る）は、顧客の上長以上と自社担当だけが見られる",
+  "_中途": "中途採用（dashboard: mid）の画面。予算（midBudget）は費用を見られる権限だけ、担当者別（midPerson）は上長以上と自社担当だけ",
+  "_設定": "canEditSettings：画面から目標・予算・選考フローの数え方を変えられる（自社担当・編集者）。顧客の権限は見るだけ"
 }

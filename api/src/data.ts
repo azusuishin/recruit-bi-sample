@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildDataSource, type DataSource } from './data-core.js';
+import type { MidFormula } from './midcareer.js';
 import type { Formula } from './selection.js';
 
 export * from './data-core.js';
@@ -19,6 +20,6 @@ export function jsonDataSource(
   return buildDataSource(
     read(pick('clients.json')),
     (id) => (existsSync(pick(`${id}.json`)) ? read(pick(`${id}.json`)) : undefined),
-    (name) => read(path.join(formulaDir, `${name}.json`)) as Formula,
+    (name) => read(path.join(formulaDir, `${name}.json`)) as Formula | MidFormula,
   );
 }

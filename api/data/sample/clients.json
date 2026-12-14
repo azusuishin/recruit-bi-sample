@@ -13,5 +13,13 @@
     "dashboard": "selection",
     "formula": "genetec-28",
     "cohortLabel": "28卒"
+  },
+  "donuts-mid": {
+    "name": "株式会社DONUTS（サンプル）",
+    "dashboard": "mid",
+    "formula": "donuts-mid",
+    "cohortLabel": "中途",
+    "minCellSize": 0,
+    "_minCellSize": "ヒアリングで、担当者別・経路別は人数が少なくても出す（実名）と合意。少人数の率は画面で灰色にする"
   }
 }

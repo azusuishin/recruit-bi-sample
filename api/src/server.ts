@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { memoryUserStore, type UserEntry, type UserStore } from './core.js';
 import { jsonDataSource } from './data.js';
+import { type ClientSettings, memorySettingsStore, type SettingsStore } from './settings.js';
 
 // ローカルでは FIREBASE_AUTH_EMULATOR_HOST があればエミュレーターの証明を確かめる。
 // Cloud Run上では、同じプロジェクトのFirebase Authenticationを接続用パスワードなしで使う。
@@ -33,7 +34,22 @@ const users: UserStore = usersFile
     }
   : memoryUserStore();
 
+// 画面から保存した会社の設定（目標・予算・選考フローの数え方）。同じ置き場に settings-<会社ID>.json で保存する
+const dir = process.env.PRIVATE_DATA_DIR;
+const settings: SettingsStore = dir
+  ? {
+      all: async (ids) =>
+        Object.fromEntries(
+          ids
+            .map((id) => [id, path.join(dir, `settings-${id}.json`)] as const)
+            .filter(([, f]) => existsSync(f))
+            .map(([id, f]) => [id, JSON.parse(readFileSync(f, 'utf8')) as ClientSettings]),
+        ),
+      save: async (id, s) => writeFileSync(path.join(dir, `settings-${id}.json`), JSON.stringify(s, null, 2) + '\n'),
+    }
+  : memorySettingsStore();
+
 const port = Number(process.env.PORT ?? 8080);
-createApp({ verify, data: jsonDataSource(), permissions, users }).listen(port, () => {
+createApp({ verify, data: jsonDataSource(), permissions, users, settings }).listen(port, () => {
   console.log(`API: http://localhost:${port}`);
 });

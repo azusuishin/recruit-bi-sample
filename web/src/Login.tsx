@@ -9,6 +9,8 @@ const DEMO_USERS = [
   { email: 'admin@our-company.test', label: '自社担当' },
   { email: 'editor@our-company.test', label: '編集者' },
   { email: 'hr@genetec.test', label: 'ゼネテック様 上長' },
+  { email: 'hr@donuts.test', label: 'DONUTS様 上長' },
+  { email: 'staff@donuts.test', label: 'DONUTS様 採用担当' },
 ];
 
 export default function Login() {

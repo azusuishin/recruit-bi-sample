@@ -327,3 +327,7 @@ html { scrollbar-gutter: stable; }
 .users-op { text-align: right; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
 .danger { border: 0; background: var(--red); color: #fff; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700; }
 @media (max-width: 760px) { .users-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* 自社担当向け：新卒と中途の画面の切り替え */
+.screen-switch { position: fixed; right: 14px; bottom: 14px; z-index: 50; display: flex; gap: 8px; align-items: center; background: #17181c; color: #fff; font-size: 12px; font-weight: 700; padding: 6px 6px 6px 12px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
+.screen-switch select { font: inherit; font-weight: 500; border: 0; border-radius: 999px; padding: 4px 8px; }
