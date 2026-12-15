@@ -6,7 +6,14 @@
  *   npm run import:jobcan --workspace api -- --client donuts-mid \
  *     --csv "元データ 202404-202406.csv,元データ 202407-202409.csv,…（古い順）" \
  *     --jobs 求人カテゴリ対応表.csv --routes 媒体名分解シート.csv [--exclude-jobs 新卒求人記載.csv] \
- *     [--plan 目標と予算.json] [--as-of 2026-12-13]
+ *     [--deviation 偏差値表.csv] [--fy 2026] [--plan 目標と予算.json] [--as-of 2026-12-13]
+ *
+ *   データは年度ごと（4月始まり、情報登録日で分ける）のファイルに書き出す（案A）：
+ *     <会社ID>.json          … 目次（データ基準日・年度の一覧・外部データなど）。毎回書き換える
+ *     <会社ID>-fy<年度>.json … その年度の候補者。書き出すのは --fy の年度だけ
+ *   --fy を省くと「今年度」と、年度を締めてから3か月の間（4〜6月）は「前年度」も書き出す。
+ *   締めた年度のファイルは書き換えないので、読むだけになる。最初にまとめて入れるときは --fy 2024,2025,2026 のように指定する。
+ *   --deviation … オプション「偏差値」の外部データ。1列目 学校名、2列目 偏差値、3列目 大学群
  *
  *   --jobs   … 1列目 求人ID、2列目 求人名、3列目 求人カテゴリ（④ 求人カテゴリ対応表）
  *   --routes … 1列目 経路（会社名）、2列目 経路の種類（③ 媒体名分解シート の 経路詳細名・経路種別名）
@@ -48,16 +55,57 @@ if (result.unknownSteps.size) {
   console.log(`段階に当てはめなかったステップ名（選考フローのパターンには使います）：${[...result.unknownSteps].map(([k, n]) => `${k}（${n}）`).join('、')}`);
 }
 
-const planFile = args.plan || path.resolve(process.cwd(), 'data/sample/donuts-mid-plan.json');
-const plan = existsSync(planFile) ? JSON.parse(readFileSync(planFile, 'utf8')) : {};
-if (!args.plan) console.log('目標と予算：ダミー（data/sample/donuts-mid-plan.json）を入れました');
-
+// 年度ごとに分ける
+const startMonth = Number(args['start-month'] || 4);
 const asOf = args['as-of'] || new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+const fyOf = (d: string) => (Number(d.slice(5, 7)) >= startMonth ? Number(d.slice(0, 4)) : Number(d.slice(0, 4)) - 1);
+const current = fyOf(asOf);
+const monthsSinceClose = (Number(asOf.slice(5, 7)) - startMonth + 12) % 12; // 年度が始まってから何か月目か（0始まり）
+const targetYears = args.fy ? args.fy.split(',').map((y) => Number(y.trim())).filter((y) => y > 2000) : [current, ...(monthsSinceClose < 3 ? [current - 1] : [])];
+const outside = candidates.filter((c) => !targetYears.includes(fyOf(c.reg))).length;
+if (outside) console.log(`書き出す年度（${targetYears.join('・')}年度）の外の候補者 ${outside}人は、ファイルを書き換えずにそのまま残します`);
+
+// オプション「偏差値」の外部データ
+const deviation = args.deviation
+  ? table(args.deviation)
+      .slice(1)
+      .map((r) => ({ school: r[0].normalize('NFKC').trim(), dev: Number(r[1]), group: (r[2] ?? '').trim() || undefined }))
+      .filter((x) => x.school && Number.isFinite(x.dev))
+  : undefined;
+if (deviation) console.log(`偏差値表：${deviation.length}校`);
+
+// 目標と予算は画面から入力する。まとめて入れたいときだけ --plan で渡す
+const plan = args.plan ? JSON.parse(readFileSync(args.plan, 'utf8')) : {};
+
 const outDir = path.resolve(process.cwd(), process.env.PRIVATE_DATA_DIR ?? 'data/private');
 mkdirSync(outDir, { recursive: true });
-const out = path.join(outDir, `${args.client}.json`);
+const indexFile = path.join(outDir, `${args.client}.json`);
+const prev = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
+const written: string[] = [];
+for (const fy of targetYears) {
+  const list = candidates.filter((c) => fyOf(c.reg) === fy);
+  if (!list.length) {
+    console.log(`${fy}年度：候補者がいないので書き出しません`);
+    continue;
+  }
+  const key = `${args.client}-fy${fy}.json`;
+  writeFileSync(path.join(outDir, key), JSON.stringify({ fy, importedAt: asOf, candidates: list }));
+  written.push(key);
+  console.log(`${fy}年度：${list.length}人 → ${key}`);
+}
+const years = [...new Set([...(Array.isArray(prev.years) ? prev.years : []), ...written.map((k) => Number(k.match(/fy(\d{4})/)![1]))])].sort();
 writeFileSync(
-  out,
-  JSON.stringify({ asOf, sampleData: false, planNote: plan.planNote ?? '', targets: plan.targets, budget: plan.budget, candidates }),
+  indexFile,
+  JSON.stringify({
+    asOf,
+    sampleData: false,
+    years,
+    imported: { ...(prev.imported ?? {}), ...Object.fromEntries(written.map((k) => [k.match(/fy(\d{4})/)![1], asOf])) },
+    planNote: plan.planNote ?? prev.planNote ?? '',
+    targets: plan.targets ?? prev.targets,
+    budget: plan.budget ?? prev.budget,
+    external: { ...(prev.external ?? {}), ...(deviation ? { deviation } : {}) },
+  }),
 );
-console.log(`書き出しました：${out}（KV の ${args.client}.json に入れると本番に出ます）`);
+written.unshift(`${args.client}.json`);
+console.log(`KV に入れるファイル：${written.join('、')}（締めた年度のファイルはそのまま）`);

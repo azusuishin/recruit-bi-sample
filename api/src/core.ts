@@ -3,6 +3,7 @@
  * ここに「誰に・どの会社の・どの数字を返すか」の判断をまとめ、動かす場所ごとの差はログイン確認とデータの読み込みだけにする。
  */
 import type { DataSource } from './data-core.js';
+import { allows, FEATURE_CATALOG, featuresOf, hasOption } from './features.js';
 import { METRICS, type RoleRule } from './metrics.js';
 import type { ClientSettings } from './settings.js';
 import { MID_METRICS, type MidPrepared, parseMidFilters } from './midcareer.js';
@@ -121,7 +122,7 @@ export function handleApi(
         const info = clients[id];
         const dashboard = info.dashboard ?? 'monthly';
         const months = dashboard === 'monthly' ? Object.keys(data.client(id)?.months ?? {}).sort() : [];
-        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months };
+        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months, features: featuresOf(info, settings[id]?.features) };
       });
     return {
       status: 200,
@@ -134,6 +135,7 @@ export function handleApi(
         canManageUsers: !!role.canManageUsers,
         canEditSettings: !!role.canEditSettings,
         clients: list,
+        featureCatalog: FEATURE_CATALOG,
       },
     };
   }
@@ -147,6 +149,9 @@ export function handleApi(
   }
   const clientId = resolveClient(typeof query.client === 'string' ? query.client : undefined);
   if (!clientId) return deny('この会社のデータを見る権限がありません');
+  // その会社で使っていない機能（範囲の外・オプション無し）の指標は返さない
+  const features = featuresOf(clients[clientId], settings[clientId]?.features);
+  if (!allows(features, metric)) return deny('この会社では、この機能はまだ使っていません');
 
   // 中途採用の画面：年度と絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
   const mid = data.mid(clientId);
@@ -155,14 +160,18 @@ export function handleApi(
     // 予算（費用）は、費用を見られる権限の人にだけ返す
     if (metric === 'midBudget' && !role.canSeeCost) return deny('この指標を見る権限がありません');
     const filters = parseMidFilters(query);
+    if (!hasOption(features, 'deviation')) {
+      delete filters.values.devBand;
+      delete filters.values.uniGroup;
+    }
     const extra = extraQuery(query);
     const minCellSize = role.allClients ? 0 : (clients[clientId].minCellSize ?? perms.minCellSize);
     const cs = settings[clientId];
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
-    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, extra, cs?.updatedAt ?? '', filters.fy ?? '', sortedValues(filters.values)]);
+    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, extra, cs?.updatedAt ?? '', features, filters.fy ?? '', sortedValues(filters.values)]);
     return {
       status: 200,
-      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, settings: cs, query: extra })),
+      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, settings: cs, query: extra, features })),
     };
   }
 
@@ -171,6 +180,13 @@ export function handleApi(
   if (selection) {
     if (!SELECTION_METRICS[metric]) return deny('この指標を見る権限がありません');
     const filters = parseFilters(query);
+    // オプション「偏差値」を使わない会社では、偏差値の絞り込みを受け付けない
+    if (!hasOption(features, 'deviation')) {
+      delete filters.devMin;
+      delete filters.devMax;
+      delete filters.values.dev52;
+      delete filters.values.univGroup;
+    }
     const minCellSize = role.allClients ? 0 : perms.minCellSize;
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
     if (metric === 'flowPatterns') {

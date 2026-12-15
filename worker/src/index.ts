@@ -14,7 +14,7 @@ import sampleGenetec28 from '../../api/data/sample/genetec-28.json';
 import sampleA from '../../api/data/sample/sample-a.json';
 import sampleB from '../../api/data/sample/sample-b.json';
 import { createRateLimiter, handleApi, handleUsers, resolveClientId, type Permissions, resolveViewer, type TokenInfo, type UserEntry, type UserStore, type Viewer } from '../../api/src/core';
-import { buildDataSource, type DataSource } from '../../api/src/data-core';
+import { buildDataSource, type DataSource, yearPartKeys } from '../../api/src/data-core';
 import { type ClientSettings, handleSettings, type SettingsStore } from '../../api/src/settings';
 import type { MidFormula } from '../../api/src/midcareer';
 import type { Formula } from '../../api/src/selection';
@@ -99,10 +99,13 @@ async function loadData(env: Env): Promise<DataSource> {
   const privateClients = env.PRIVATE ? await env.PRIVATE.get('clients.json', 'json') : null;
   const raw = (privateClients ?? sampleClients) as Record<string, unknown>;
   const files: Record<string, unknown> = {};
+  const parts: Record<string, unknown> = {};
   for (const id of Object.keys(raw).filter((k) => !k.startsWith('_'))) {
     files[id] = (env.PRIVATE ? await env.PRIVATE.get(`${id}.json`, 'json') : null) ?? samples[id];
+    // 年度ごとに分けて置いている会社（案A）は、目次にある年度のファイルも読む
+    for (const key of yearPartKeys(id, files[id])) parts[key] = env.PRIVATE ? await env.PRIVATE.get(key, 'json') : null;
   }
-  const data = buildDataSource(raw, (id) => files[id], (name) => formulas[name]);
+  const data = buildDataSource(raw, (id) => files[id], (name) => formulas[name], (key) => parts[key] ?? undefined);
   cached = { at: Date.now(), data };
   return data;
 }
@@ -176,8 +179,11 @@ export default {
       const data = await loadData(env);
       // 設定は、見ている会社の分だけ読む（会社の指定が無ければ、その人の会社か一覧の最初の会社）
       const role = perms.roles[viewer.role];
+      // /me は見られる会社すべての機能の範囲を返すので、全社分の設定を読む
+      const isMe = url.pathname === '/api/me';
       const target = resolveClientId(viewer, role, data, url.searchParams.get('client') ?? undefined);
-      const settings = target ? await kvSettingsStore(env).all([target]) : {};
+      const ids = isMe ? (role?.allClients ? Object.keys(data.clients()) : viewer.clientId ? [viewer.clientId] : []) : target ? [target] : [];
+      const settings = await kvSettingsStore(env).all(ids);
       const r = handleApi(viewer, url.pathname.slice('/api/'.length), toQuery(url.searchParams), data, perms, settings);
       return json(r.status, r.body);
     }

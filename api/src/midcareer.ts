@@ -8,6 +8,7 @@
  *   段階3（予算）… データに budget（年度ごとの予算と費用）があるときだけ midBudget が数字を返す（費用を見られる権限のみ）
  */
 import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, parseFlowPreview } from './flow.js';
+import { allows, BASE_FEATURES, type Features, hasOption } from './features.js';
 import type { ClientSettings } from './settings.js';
 
 /** 選考ステップ1つ分。r が無いものは選考中（結果がまだ） */
@@ -45,6 +46,8 @@ export interface MidCandidate {
   /** いまの段階（ATSの「現在のステップ」） */
   current?: string;
   steps: Partial<Record<StepKey, MidStep>>;
+  /** 最終学歴の学校名（オプション「偏差値」で外部データと結ぶ） */
+  school?: string;
   /** 通った選考ステップの名前（早い順。カジュアル面談・適性検査なども含む）。選考フローのパターンに使う */
   flow?: string[];
 }
@@ -96,9 +99,11 @@ export interface MidData {
   candidates: MidCandidate[];
   targets?: Record<string, MidTarget>;
   budget?: Record<string, MidBudget>;
+  /** オプションの外部データ。deviation：学校名 → 偏差値・大学群（取り込みで偏差値表から入れる） */
+  external?: { deviation?: { school: string; dev: number; group?: string }[] };
 }
 
-/** 絞り込みに使える項目（画面の並び） */
+/** 絞り込みに使える項目（画面の並び）。option のあるものは、そのオプションを使う会社だけに出す */
 export const MID_DIMS = [
   { key: 'dept', label: '事業部' },
   { key: 'cat', label: '求人カテゴリ' },
@@ -106,7 +111,23 @@ export const MID_DIMS = [
   { key: 'routeType', label: '経路の種類' },
   { key: 'route', label: '経路' },
   { key: 'owner', label: '求人担当者' },
+  { key: 'devBand', label: '偏差値帯', option: 'deviation' },
+  { key: 'uniGroup', label: '大学群', option: 'deviation' },
 ] as const;
+
+/** 偏差値帯（下限、表示名）。表に無い学校・学校名の無い人は別の帯にする */
+const DEV_BANDS: [number, string][] = [
+  [65, '65〜'],
+  [60, '60〜64'],
+  [55, '55〜59'],
+  [50, '50〜54'],
+  [45, '45〜49'],
+  [-Infinity, '〜44'],
+];
+export const DEV_NOT_FOUND = '偏差値表に無い学校';
+export const DEV_NO_SCHOOL = '学校名なし';
+const DEV_ORDER = [...DEV_BANDS.map(([, l]) => l), DEV_NOT_FOUND, DEV_NO_SCHOOL];
+const normSchool = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
 export type MidDimKey = (typeof MID_DIMS)[number]['key'];
 
 export interface MidFilters {
@@ -131,6 +152,8 @@ export function parseMidFilters(q: Record<string, unknown>): MidFilters {
 interface Row {
   c: MidCandidate;
   mask: number;
+  /** 外部データから結んだ偏差値（結べなければ undefined） */
+  dev?: number;
   fy: number;
   /** 登録月 YYYY-MM */
   month: string;
@@ -168,6 +191,8 @@ export function prepareMid(data: MidData): MidPrepared {
   const bit: Record<string, number> = {};
   stages.forEach((s, i) => (bit[s.key] = 1 << i));
   const fromIdx = stages.map((s) => (s.from ? stages.findIndex((x) => x.key === s.from) : -1));
+  // オプション「偏差値」：学校名で結ぶ表（全角・半角と空白の違いはそろえる）
+  const devTable = new Map((data.external?.deviation ?? []).map((x) => [normSchool(x.school), x]));
   const rows = data.candidates.map((c) => {
     let mask = 0;
     stages.forEach((s, i) => {
@@ -179,7 +204,12 @@ export function prepareMid(data: MidData): MidPrepared {
       if (imp.some((k) => bit[k] !== undefined && (mask & bit[k]) !== 0)) mask |= 1 << i;
     }
     const row: Row = { c, mask, fy: fiscalYearOf(c.reg, start), month: c.reg.slice(0, 7), dims: [] };
-    row.dims = MID_DIMS.map((d) => (c[d.key] as string | undefined) || '（空欄）');
+    const ext = c.school ? devTable.get(normSchool(c.school)) : undefined;
+    row.dev = ext?.dev;
+    const band = !c.school ? DEV_NO_SCHOOL : !ext ? DEV_NOT_FOUND : DEV_BANDS.find(([min]) => ext.dev >= min)![1];
+    row.dims = MID_DIMS.map((d) =>
+      d.key === 'devBand' ? band : d.key === 'uniGroup' ? (ext?.group ?? (c.school ? DEV_NOT_FOUND : DEV_NO_SCHOOL)) : (c[d.key] as string | undefined) || '（空欄）',
+    );
     return row;
   });
   return { data, rows, bit, fromIdx, currentFy: fiscalYearOf(data.asOf, start) };
@@ -242,6 +272,8 @@ export interface MidCtx {
   settings?: ClientSettings;
   /** 一覧の種類など、指標ごとの追加の指定 */
   query?: Record<string, unknown>;
+  /** その会社で使う機能の範囲とオプション */
+  features?: Features;
 }
 
 /** 年度の目標・予算：画面で保存したものを優先し、無ければデータに入っているもの（ダミーなど） */
@@ -275,12 +307,14 @@ const optionsCache = new WeakMap<MidPrepared, Map<string, unknown>>();
 export function midOptions(ctx: MidCtx) {
   let m = optionsCache.get(ctx.p);
   if (!m) optionsCache.set(ctx.p, (m = new Map()));
-  const key = `${ctx.minCellSize}/${ctx.settings?.updatedAt ?? ''}`;
+  const key = `${ctx.minCellSize}/${ctx.settings?.updatedAt ?? ''}/${JSON.stringify(ctx.features ?? '')}`;
   if (!m.has(key)) m.set(key, buildOptions(ctx));
   return m.get(key);
 }
-function buildOptions({ p, minCellSize, settings }: MidCtx) {
-  const dims = MID_DIMS.map((d, di) => {
+function buildOptions({ p, minCellSize, settings, features = BASE_FEATURES }: MidCtx) {
+  const dims = MID_DIMS.map((d, di) => ({ d, di }))
+    .filter(({ d }) => !('option' in d) || hasOption(features, d.option))
+    .map(({ d, di }) => {
     const m = new Map<string, number>();
     for (const r of p.rows) m.set(r.dims[di], (m.get(r.dims[di]) ?? 0) + 1);
     return {
@@ -288,9 +322,11 @@ function buildOptions({ p, minCellSize, settings }: MidCtx) {
       label: d.label,
       values: [...m.entries()]
         .map(([value, count]) => ({ value, count: count < minCellSize ? null : count }))
-        .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.value.localeCompare(b.value)),
+        .sort((a, b) =>
+          d.key === 'devBand' ? DEV_ORDER.indexOf(a.value) - DEV_ORDER.indexOf(b.value) : (b.count ?? 0) - (a.count ?? 0) || a.value.localeCompare(b.value),
+        ),
     };
-  });
+    });
   const years = [...new Set(p.rows.map((r) => r.fy))].sort((a, b) => b - a).map((fy) => ({ fy, label: fyLabel(fy) }));
   return {
     asOf: p.data.asOf,
@@ -301,10 +337,16 @@ function buildOptions({ p, minCellSize, settings }: MidCtx) {
     years,
     stages: p.data.formula.stages.map((st, i) => ({ key: st.key, label: st.label, from: p.fromIdx[i] < 0 ? '' : p.data.formula.stages[p.fromIdx[i]].label })),
     dims,
-    unlocked: {
-      base: true,
+    /** 使う機能（範囲とオプション）と、目標・予算が入っているか */
+    features,
+    hasPlan: {
       targets: Object.keys(p.data.targets ?? {}).length > 0 || Object.keys(settings?.targets ?? {}).length > 0,
       budget: Object.keys(p.data.budget ?? {}).length > 0 || Object.keys(settings?.budget ?? {}).length > 0,
+    },
+    tabs: {
+      targets: allows(features, 'midTarget'),
+      budget: allows(features, 'midBudget'),
+      education: allows(features, 'midEducation'),
     },
   };
 }
@@ -338,7 +380,8 @@ export function midOverview(ctx: MidCtx) {
   let worst: string | null = null;
   let worstDiff = 0;
   for (const s of flow.slice(idx('entry') + 1)) {
-    if (s.diff !== null && s.diff < worstDiff) {
+    // 率が100%を超える段階（最終面接を受けずに内定した人を含む内定など）は、比べる対象にしない
+    if (s.diff !== null && s.diff < worstDiff && (s.rate ?? 0) <= 100 && (s.prevRate ?? 0) <= 100) {
       worst = s.key;
       worstDiff = s.diff;
     }
@@ -875,6 +918,47 @@ export function midBudget(ctx: MidCtx) {
   };
 }
 
+const EDU_KEYS = ['entry', 'docPass', 'first', 'final', 'offer', 'accept'];
+
+/** オプション「偏差値」：偏差値帯ごと・大学群ごとの歩留まり（学校名を外部データの偏差値表と結ぶ） */
+export function midEducation(ctx: MidCtx) {
+  const { p, minCellSize } = ctx;
+  const { cur } = scope(ctx);
+  if (cur.length < minCellSize) return hidden(minCellSize);
+  const st = p.data.formula.stages;
+  const cols = EDU_KEYS.map((k) => st.findIndex((x) => x.key === k)).filter((i) => i >= 0);
+  const ei = st.findIndex((x) => x.key === 'entry');
+  const oi = st.findIndex((x) => x.key === 'offer');
+  const table = (di: number, order?: string[]) =>
+    [...groupBy(cur, (r) => r.dims[di]).entries()]
+      .map(([label, rs]) => {
+        if (rs.length < minCellSize) return { label, suppressed: true as const };
+        const n = countStages(p, rs);
+        return { label, suppressed: false as const, counts: cols.map((i) => n[i]), rate: rate(n[oi], n[ei]) };
+      })
+      .sort((a, b) => (order ? order.indexOf(a.label) - order.indexOf(b.label) : ('counts' in b ? b.counts![0] : 0) - ('counts' in a ? a.counts![0] : 0)));
+  const devIdx = MID_DIMS.findIndex((d) => d.key === 'devBand');
+  const grpIdx = MID_DIMS.findIndex((d) => d.key === 'uniGroup');
+  const withSchool = cur.filter((r) => r.c.school);
+  const matched = withSchool.filter((r) => r.dev !== undefined);
+  const C = countStages(p, cur);
+  return {
+    suppressed: false,
+    columns: cols.map((i) => ({ key: st[i].key, label: st[i].label })),
+    total: { counts: cols.map((i) => C[i]), rate: rate(C[oi], C[ei]) },
+    byBand: table(devIdx, DEV_ORDER),
+    byGroup: table(grpIdx),
+    coverage: {
+      total: cur.length,
+      withSchool: withSchool.length,
+      matched: matched.length,
+      rate: rate(matched.length, withSchool.length),
+      missingSchools: new Set(withSchool.filter((r) => r.dev === undefined).map((r) => normSchool(r.c.school!))).size,
+    },
+    tableRows: p.data.external?.deviation?.length ?? 0,
+  };
+}
+
 const STEP_LABELS: Record<string, string> = { doc: '書類選考', first: '1次面接', second: '2次面接', final: '最終面接' };
 /** 選考ステップの並び。取り込みで flow があればそれを、無ければ5つの段階から作る */
 function seqOf(c: MidCandidate): string[] {
@@ -902,6 +986,7 @@ export function midFlow(ctx: MidCtx) {
 
 export const MID_METRICS: Record<string, (ctx: MidCtx) => unknown> = {
   midFlow,
+  midEducation,
   midOptions,
   midOverview,
   midChannel,

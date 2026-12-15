@@ -15,6 +15,7 @@
 | 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`・`settings-<会社ID>.json`（画面から保存した目標・予算・選考フローの数え方）。GitHub には入れない |
 | 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
 | 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
+| BIの型と機能の範囲 | ATSデータだけの基本の型に、会社ごとに「＋KPI比較 → ＋予算管理」とオプション（偏差値）を足す。`api/src/features.ts`、初めの値は `clients.json` の `features`、画面の「機能」から変更（自社担当・編集者）。説明は [docs/donuts-mid.md](docs/donuts-mid.md) の0章 |
 | 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒）、[docs/donuts-mid.md](docs/donuts-mid.md)（DONUTS様 中途） |
 
 

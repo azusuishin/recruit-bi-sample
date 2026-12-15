@@ -21,5 +21,6 @@ export function jsonDataSource(
     read(pick('clients.json')),
     (id) => (existsSync(pick(`${id}.json`)) ? read(pick(`${id}.json`)) : undefined),
     (name) => read(path.join(formulaDir, `${name}.json`)) as Formula | MidFormula,
+    (key) => (existsSync(pick(key)) ? read(pick(key)) : undefined),
   );
 }

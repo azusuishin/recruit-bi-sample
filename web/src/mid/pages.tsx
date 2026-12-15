@@ -4,7 +4,7 @@ import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
 import { BudgetEditor, type StageOption, TargetEditor } from './PlanEditor';
-import type { Budget, BudgetLine, Channel, Hidden, Job, List, Monthly, MonthRow, Overview, Person, Tally, Target } from './types';
+import type { Budget, BudgetLine, Education, EduRow, Channel, Hidden, Job, List, Monthly, MonthRow, Overview, Person, Tally, Target } from './types';
 
 const INK = '#17181C';
 const TEAL = '#0F766E';
@@ -710,8 +710,8 @@ export function ListPage({ q, onError }: Props) {
 function Locked({ stage, need, action }: { stage: number; need: string[]; action?: ReactNode }) {
   return (
     <div className="mid-locked">
-      <span className="mid-stage big">段階{stage}　未解放</span>
-      <h2>{stage === 2 ? '目標との比較' : '予算との比較'}は、次の情報を受け取ると表示されます</h2>
+      <span className="mid-stage big">段階{stage}　未入力</span>
+      <h2>{stage === 2 ? '目標との比較' : '予算との比較'}は、次の情報を入れると表示されます</h2>
       <ul>
         {need.map((n) => (
           <li key={n}>{n}</li>
@@ -1101,6 +1101,86 @@ export function BudgetPage({ q, onError, filtered, edit }: Props & { filtered: b
           {d.planNote && ` ${d.planNote}`}
         </p>
       </Card>
+    </>
+  );
+}
+
+/* =================== オプション：学歴（偏差値） =================== */
+export function EducationPage({ q, onError }: Props) {
+  const d = useMetric<Education | Hidden>('midEducation', q, onError);
+  if (!d) return <Skel h={600} />;
+  if (d.suppressed) return <HiddenNote d={d} />;
+  const all = d.total.rate;
+  const cov = d.coverage;
+  const table = (title: string, note: string, rows: EduRow[]) => {
+    const max = Math.max(...rows.map((r) => r.counts?.[0] ?? 0), 1);
+    return (
+      <Card title={title} note={note} flush>
+        <div className="mid-scroll">
+          <table className="mid-t">
+            <thead>
+              <tr>
+                <th>{title.replace(/ごと.*/, '')}</th>
+                {d.columns.map((c) => (
+                  <th key={c.key}>{c.label}</th>
+                ))}
+                <th className="bar-col" />
+                <th>エントリー→内定</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) =>
+                r.suppressed ? (
+                  <tr key={r.label}>
+                    <th>{r.label}</th>
+                    <td colSpan={d.columns.length + 2} className="muted">少人数のため伏せています</td>
+                  </tr>
+                ) : (
+                  <tr key={r.label} className={r.label.includes('無い') || r.label.includes('なし') ? 'muted-row' : ''}>
+                    <th>{r.label}</th>
+                    {r.counts!.map((v, i) => (
+                      <td key={i} className={`n${i === 0 ? ' strong' : ''}`}>
+                        {num(v)}
+                      </td>
+                    ))}
+                    <td className="bar-col">
+                      <span className="mini-bar sand" style={{ width: `${((r.counts![0] ?? 0) / max) * 100}%` }} />
+                    </td>
+                    <td className="n" style={rateTone(r.rate ?? null, all, r.counts![0], 50)}>
+                      {pct(r.rate, 2)}
+                    </td>
+                  </tr>
+                ),
+              )}
+              <tr className="total">
+                <th>全体</th>
+                {d.total.counts.map((v, i) => (
+                  <td key={i} className="n">
+                    {num(v)}
+                  </td>
+                ))}
+                <td />
+                <td className="n">{pct(all, 2)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
+  };
+  return (
+    <>
+      <div className="mid-hero">
+        <p className="mid-finding">
+          学校名を偏差値表（外部データ・{num(d.tableRows)}校）と結び、学歴の軸で歩留まりを見ます。結べたのは学校名のある人の <b>{pct(cov.rate)}</b>
+          （{num(cov.matched)} / {num(cov.withSchool)}人）
+        </p>
+        <p className="mid-note">
+          偏差値表に無い学校が {num(cov.missingSchools)}校あります。表に足して取り込み直すと、ここに入ります。学校名の無い人：{num(cov.total - cov.withSchool)}人。
+        </p>
+      </div>
+      {table('偏差値帯ごとの歩留まり', `エントリー→内定は全体（${pct(all, 2)}）より高いと青緑、半分未満は朱`, d.byBand)}
+      {table('大学群ごとの歩留まり', '人数の多い順', d.byGroup)}
     </>
   );
 }

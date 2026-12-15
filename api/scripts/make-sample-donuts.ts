@@ -65,6 +65,21 @@ const ROUTES: { type: string; name: string; agents: string[]; w: number; doc: nu
   { type: 'その他', name: 'その他', agents: [''], w: 3, doc: 0.05, acc: 0.6 },
 ];
 
+// 学校（すべて架空）。偏差値表（外部データ）には一部の学校が載っていない
+const GROUPS: [string, number, number, number][] = [
+  // 大学群, 偏差値の下限, 上限, 学校の数
+  ['難関国立', 62, 68, 4],
+  ['上位私立', 58, 65, 6],
+  ['中堅国公立', 52, 58, 6],
+  ['中堅私立', 47, 55, 10],
+  ['その他大学', 38, 48, 10],
+];
+const SCHOOLS: { school: string; dev: number; group: string; w: number }[] = [];
+let sn = 1;
+for (const [group, lo, hi, n] of GROUPS)
+  for (let i = 0; i < n; i++) SCHOOLS.push({ school: `架空大学${String(sn++).padStart(2, '0')}`, dev: lo + Math.round(((hi - lo) * i) / Math.max(1, n - 1)), group, w: group === 'その他大学' ? 2 : 3 });
+const OTHER_SCHOOLS = ['架空専門学校A', '架空専門学校B', '架空高等専門学校', '架空大学（海外）'];
+
 const INTERVIEWERS = Array.from({ length: 22 }, (_, i) => `面接官${String(i + 1).padStart(2, '0')}`);
 const FINAL_INTERVIEWERS = INTERVIEWERS.slice(0, 7);
 const OWNERS = ['求人担当者1', '求人担当者2', '求人担当者3', '求人担当者4', '求人担当者5'];
@@ -101,6 +116,12 @@ function make(reg: string, fy: number): MidCandidate {
     steps: {},
     flow: [],
   };
+  // 最終学歴：3%は学校名なし、6%は偏差値表に無い学校
+  const v = rnd();
+  if (v >= 0.03) c.school = v < 0.09 ? pick(OTHER_SCHOOLS) : weighted(SCHOOLS.map((x) => [x.school, x.w]));
+  const schoolDev = SCHOOLS.find((x) => x.school === c.school)?.dev ?? 48;
+  // 偏差値が高いほど書類が通りやすい（架空の傾向）
+  const devBoost = 0.75 + (schoolDev - 40) / 40;
   const flow = c.flow!;
   const add = (name: string, times = 1) => {
     for (let i = 0; i < times; i++) flow.push(name);
@@ -134,7 +155,7 @@ function make(reg: string, fy: number): MidCandidate {
   // カジュアル面談（紹介会社・スカウト経由で多い。2〜3回続けて行う人もいる）
   if (rnd() < (route.type === '紹介会社' || route.type === 'DR' ? 0.35 : 0.1)) add('カジュアル面談', weighted([[1, 70], [2, 25], [3, 5]]));
 
-  const doc = step('doc', '書類選考', c.entry, route.doc * (fy === 2026 ? 0.97 : 1), 0.02);
+  const doc = step('doc', '書類選考', c.entry, Math.min(0.9, route.doc * devBoost * (fy === 2026 ? 0.97 : 1)), 0.02);
   if (!doc || !doc.r) return c;
   if (doc.r !== 'pass') return stop(doc.r === 'decline' ? '辞退' : '見送り');
 
@@ -185,6 +206,7 @@ const body = {
   asOf: AS_OF,
   sampleData: true,
   planNote: plan.planNote,
+  external: { deviation: SCHOOLS.map(({ school, dev, group }) => ({ school, dev, group })) },
   targets: plan.targets,
   budget: plan.budget,
   candidates: out,

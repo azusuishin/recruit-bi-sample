@@ -5,11 +5,12 @@ import { auth } from '../firebase';
 import MultiSelect from '../selection/MultiSelect';
 import UsersPage from '../selection/UsersPage';
 import './mid.css';
+import FeaturePanel, { FeatureBadge } from '../features/FeaturePanel';
 import FlowPatterns from '../flow/FlowPatterns';
-import { BudgetPage, ChannelPage, type EditProps, JobPage, ListPage, MonthlyPage, OverviewPage, PersonPage, TargetPage } from './pages';
+import { BudgetPage, ChannelPage, EducationPage, type EditProps, JobPage, ListPage, MonthlyPage, OverviewPage, PersonPage, TargetPage } from './pages';
 import type { MidOptions } from './types';
 
-/** タブ。stage は機能解放の段階（1：ATSのデータだけ／2：目標／3：予算） */
+/** タブ。need はそのタブに必要な機能（無いものは基本の型＝ATSデータだけで出る） */
 const TABS = [
   { hash: 'overview', label: '全体', metric: 'midOverview', stage: 1 },
   { hash: 'channel', label: '経路・紹介会社', metric: 'midChannel', stage: 1 },
@@ -18,13 +19,27 @@ const TABS = [
   { hash: 'flow', label: '選考フロー', metric: 'midFlow', stage: 1 },
   { hash: 'person', label: '担当者別', metric: 'midPerson', stage: 1 },
   { hash: 'list', label: '候補者一覧', metric: 'midList', stage: 1 },
-  { hash: 'target', label: '目標との比較', metric: 'midTarget', stage: 2 },
-  { hash: 'budget', label: '予算', metric: 'midBudget', stage: 3 },
+  { hash: 'education', label: '学歴（偏差値）', metric: 'midEducation', stage: 1, need: 'education' },
+  { hash: 'target', label: '目標との比較', metric: 'midTarget', stage: 2, need: 'targets' },
+  { hash: 'budget', label: '予算', metric: 'midBudget', stage: 3, need: 'budget' },
   { hash: 'users', label: 'ユーザー管理', metric: '', stage: 0 },
 ] as const;
+
+/** 機能の設定から、出るタブを決める（画面の切り替えの前に、設定画面のプレビューにも使う） */
+function tabsFor(f: { range: string; options: string[] }) {
+  const ranges = ['ats', 'kpi', 'budget'];
+  const r = ranges.indexOf(f.range);
+  return {
+    targets: r >= 1,
+    budget: r >= 2,
+    education: f.options.includes('deviation'),
+  };
+}
 type Hash = (typeof TABS)[number]['hash'];
 
-const DIM_ORDER = ['dept', 'cat', 'job', 'routeType', 'route', 'owner'];
+const DIM_ORDER = ['dept', 'cat', 'job', 'routeType', 'route', 'owner', 'devBand', 'uniGroup'];
+/** オプションで増える絞り込み（オプションを使わない会社では枠も出さない） */
+const OPTION_DIMS = ['devBand', 'uniGroup'];
 
 const readHash = (): Hash => (TABS.find((t) => `#${t.hash}` === window.location.hash)?.hash ?? 'overview') as Hash;
 
@@ -37,8 +52,9 @@ export default function MidDashboard({ me }: { me: Me }) {
   const [values, setValues] = useState<Record<string, string[]>>({});
   const [tab, setTab] = useState<Hash>(readHash);
   const [error, setError] = useState('');
-  // 設定（目標・予算・選考フローの数え方）を保存したら、数字を取り直す
+  // 設定（目標・予算・選考フローの数え方・機能の範囲）を保存したら、数字を取り直す
   const [version, setVersion] = useState(0);
+  const [featOpen, setFeatOpen] = useState(false);
 
   useEffect(() => {
     const on = () => setTab(readHash());
@@ -60,14 +76,16 @@ export default function MidDashboard({ me }: { me: Me }) {
       .catch((e) => setError(e.message));
   }, [clientId, version]);
 
-  const tabs = TABS.filter((t) => (t.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(t.metric)));
+  const allowed = opts ? opts.tabs : { targets: false, budget: false, education: false };
+  const tabs = TABS.filter((t) => (t.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(t.metric) && (!('need' in t) || allowed[t.need])));
   const current = tabs.find((t) => t.hash === tab) ?? tabs[0];
   const params = new URLSearchParams({ client: clientId });
   if (fy) params.set('fy', String(fy));
   for (const [k, list] of Object.entries(values)) for (const v of list) params.append(k, v);
   const q = params.toString();
   const active = Object.values(values).reduce((n, l) => n + l.length, 0);
-  const locked = (stage: number) => (stage === 2 ? !opts?.unlocked.targets : stage === 3 ? !opts?.unlocked.budget : false);
+  // 機能は使っているが、目標・予算がまだ入っていないタブ
+  const locked = (stage: number) => (stage === 2 ? !opts?.hasPlan.targets : stage === 3 ? !opts?.hasPlan.budget : false);
   const years = (opts?.years ?? []).slice(0, 3);
   const name = client.name.replace(/（サンプル）$/, '');
   const edit: EditProps | null =
@@ -108,7 +126,8 @@ export default function MidDashboard({ me }: { me: Me }) {
             <div className="mid-meta">
               <span>データ基準日 {opts ? opts.asOf.replaceAll('-', '/') : '—'}</span>
               {opts?.sampleData && <span className="mid-tag">架空のサンプルデータ</span>}
-              {opts?.planNote && (opts.unlocked.targets || opts.unlocked.budget) && <span className="mid-tag">目標・予算はダミー</span>}
+              {opts?.planNote && (opts.tabs.targets || opts.tabs.budget) && <span className="mid-tag">目標・予算はダミー</span>}
+              {opts && <FeatureBadge features={opts.features} catalog={me.featureCatalog} onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />}
               <span className="mid-user" title={me.email}>
                 {me.roleLabel}
               </span>
@@ -121,7 +140,8 @@ export default function MidDashboard({ me }: { me: Me }) {
             {tabs.map((t) => (
               <a key={t.hash} href={`#${t.hash}`} aria-current={t.hash === current.hash ? 'page' : undefined} className={locked(t.stage) ? 'locked' : ''}>
                 {t.label}
-                {t.stage >= 2 && <span className="mid-stage">{locked(t.stage) ? '未解放' : `段階${t.stage}`}</span>}
+                {t.stage >= 2 && <span className="mid-stage">{locked(t.stage) ? '未入力' : `段階${t.stage}`}</span>}
+                {'need' in t && t.need === 'education' && <span className="mid-stage opt">オプション</span>}
               </a>
             ))}
           </nav>
@@ -141,7 +161,7 @@ export default function MidDashboard({ me }: { me: Me }) {
                 ))}
               </div>
             </div>
-            {DIM_ORDER.map((k) => {
+            {DIM_ORDER.filter((k) => !OPTION_DIMS.includes(k) || opts?.dims.some((x) => x.key === k)).map((k) => {
               const d = opts?.dims.find((x) => x.key === k);
               return d ? (
                 <MultiSelect key={k} label={d.label} values={d.values} selected={values[k] ?? []} onChange={(v) => setValues((s) => ({ ...s, [k]: v }))} />
@@ -154,6 +174,24 @@ export default function MidDashboard({ me }: { me: Me }) {
             </button>
           </div>
         </div>
+      )}
+
+      {featOpen && opts && (
+        <FeaturePanel
+          clientId={clientId}
+          clientName={`${name}様`}
+          features={opts.features}
+          catalog={me.featureCatalog}
+          tabsFor={(f) => {
+            const a = tabsFor(f);
+            return TABS.filter((t) => t.hash !== 'users' && (!('need' in t) || a[t.need])).map((t) => t.label);
+          }}
+          onClose={() => setFeatOpen(false)}
+          onSaved={() => {
+            setFeatOpen(false);
+            setVersion((v) => v + 1);
+          }}
+        />
       )}
 
       <main className="mid-wrap mid-main" key={`${current.hash}/${version}`}>
@@ -175,6 +213,7 @@ export default function MidDashboard({ me }: { me: Me }) {
             {current.hash === 'monthly' && <MonthlyPage q={q} onError={setError} />}
             {current.hash === 'flow' && <FlowPatterns metric="midFlow" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} />}
             {current.hash === 'person' && <PersonPage q={q} onError={setError} />}
+            {current.hash === 'education' && <EducationPage q={q} onError={setError} />}
             {current.hash === 'list' && <ListPage q={q} onError={setError} />}
             {current.hash === 'target' && <TargetPage q={q} onError={setError} filtered={active > 0} edit={edit} />}
             {current.hash === 'budget' && <BudgetPage q={q} onError={setError} filtered={active > 0} edit={edit} />}

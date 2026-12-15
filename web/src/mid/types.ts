@@ -9,7 +9,9 @@ export interface MidOptions {
   years: { fy: number; label: string }[];
   stages: { key: string; label: string; from: string }[];
   dims: { key: string; label: string; values: { value: string; count: number | null }[] }[];
-  unlocked: { base: boolean; targets: boolean; budget: boolean };
+  features: import('../api').Features;
+  hasPlan: { targets: boolean; budget: boolean };
+  tabs: { targets: boolean; budget: boolean; education: boolean };
 }
 
 export interface Hidden {
@@ -165,3 +167,19 @@ export type Budget =
       planNote: string;
       plan: import('./PlanEditor').PlanBudget;
     };
+
+export interface EduRow {
+  label: string;
+  suppressed: boolean;
+  counts?: number[];
+  rate?: number | null;
+}
+export interface Education {
+  suppressed: false;
+  columns: { key: string; label: string }[];
+  total: { counts: number[]; rate: number | null };
+  byBand: EduRow[];
+  byGroup: EduRow[];
+  coverage: { total: number; withSchool: number; matched: number; rate: number | null; missingSchools: number };
+  tableRows: number;
+}

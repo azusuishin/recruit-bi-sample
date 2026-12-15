@@ -12,7 +12,13 @@
     "name": "株式会社ゼネテック（サンプル）",
     "dashboard": "selection",
     "formula": "genetec-28",
-    "cohortLabel": "28卒"
+    "cohortLabel": "28卒",
+    "features": {
+      "range": "ats",
+      "options": [
+        "deviation"
+      ]
+    }
   },
   "donuts-mid": {
     "name": "株式会社DONUTS（サンプル）",
@@ -20,6 +26,13 @@
     "formula": "donuts-mid",
     "cohortLabel": "中途",
     "minCellSize": 0,
-    "_minCellSize": "ヒアリングで、担当者別・経路別は人数が少なくても出す（実名）と合意。少人数の率は画面で灰色にする"
-  }
+    "_minCellSize": "ヒアリングで、担当者別・経路別は人数が少なくても出す（実名）と合意。少人数の率は画面で灰色にする",
+    "features": {
+      "range": "budget",
+      "options": [
+        "deviation"
+      ]
+    }
+  },
+  "_features": "features：使う機能の初めの値。range は ats（ATSデータのみ）／kpi（＋KPI比較）／budget（＋予算管理）、options は deviation（偏差値）。画面（自社担当・編集者）から変えたものは settings-<会社ID>.json の方を使う"
 }
