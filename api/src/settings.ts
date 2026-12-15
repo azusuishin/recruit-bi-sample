@@ -5,6 +5,7 @@
  */
 import type { Viewer } from './core.js';
 import type { DataSource } from './data-core.js';
+import { checkFeatures, type Features } from './features.js';
 import { checkFlowSettings, type FlowSettings } from './flow.js';
 import type { RoleRule } from './metrics.js';
 import type { MidBudget, MidTarget } from './midcareer.js';
@@ -15,6 +16,8 @@ export interface ClientSettings {
   /** 年度ごとの予算と費用 */
   budget?: Record<string, MidBudget>;
   flow?: FlowSettings;
+  /** 使う機能の範囲（ATSデータのみ／＋KPI比較／＋予算管理）とオプション（偏差値など） */
+  features?: Features;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -89,7 +92,7 @@ const deny = (error: string, status = 403): Result => ({ status, body: { error }
 /**
  * 設定の読み書き。
  * GET settings?client= … その会社の保存済みの設定（費用を見られない権限には予算を返さない）
- * POST settings {client, section: 'targets'|'budget'|'flow', fy?, value} … 設定を変える権限（自社担当・編集者）だけ。value が null なら消す
+ * POST settings {client, section: 'features'|'targets'|'budget'|'flow', fy?, value} … 設定を変える権限（自社担当・編集者）だけ。value が null なら消す
  */
 export async function handleSettings(
   viewer: Viewer,
@@ -113,7 +116,14 @@ export async function handleSettings(
   const b = (body ?? {}) as Record<string, unknown>;
   const section = b.section;
   const next: ClientSettings = { ...current };
-  if (section === 'flow') {
+  if (section === 'features') {
+    if (b.value === null) delete next.features;
+    else {
+      const f = checkFeatures(b.value);
+      if (typeof f === 'string') return deny(f, 400);
+      next.features = f;
+    }
+  } else if (section === 'flow') {
     if (b.value === null) delete next.flow;
     else {
       const f = checkFlowSettings(b.value);
