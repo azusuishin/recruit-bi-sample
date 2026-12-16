@@ -1,0 +1,87 @@
+# Cloud Run 版（会社ごとのURL）の公開。main に入ると、deploy/cloud-run.json の会社ごとに公開する。
+# GitHub と Google Cloud は Workload Identity 連携でつなぐ（接続用の鍵を GitHub に置かない）。
+# Actions の変数（GCP_WIF_PROVIDER_<KEY> など）がまだ無い会社は、何もせずに飛ばす。手順は docs/cloud-run.md
+name: Cloud Run 版の公開
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloud-run
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    strategy:
+      fail-fast: false
+      matrix:
+        # deploy/cloud-run.json と同じ内容。会社を足すときは両方に書く
+        include:
+          - key: DNT
+            client: donuts-mid
+            project: az-bi-dnt
+            region: asia-northeast1
+            service: recruit-bi-api
+            bucket: az-bi-dnt-private
+            runtime_sa: bi-runtime@az-bi-dnt.iam.gserviceaccount.com
+    runs-on: ubuntu-latest
+    env:
+      WIF_PROVIDER: ${{ vars[format('GCP_WIF_PROVIDER_{0}', matrix.key)] }}
+      DEPLOY_SA: ${{ vars[format('GCP_DEPLOY_SA_{0}', matrix.key)] }}
+      FIREBASE_API_KEY: ${{ vars[format('FIREBASE_API_KEY_{0}', matrix.key)] }}
+    steps:
+      - name: 準備が済んでいるか
+        id: ready
+        run: |
+          if [ -z "$WIF_PROVIDER" ] || [ -z "$DEPLOY_SA" ] || [ -z "$FIREBASE_API_KEY" ]; then
+            echo "${{ matrix.key }}：Actions の変数がまだ無いので公開しません（docs/cloud-run.md）"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: テスト
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+      - uses: google-github-actions/auth@v2
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.ready.outputs.ok == 'true'
+      - name: API を Cloud Run に公開（東京、1社だけを扱う、置き場をつなぐ）
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          gcloud run deploy ${{ matrix.service }} --source api \
+            --project ${{ matrix.project }} --region ${{ matrix.region }} \
+            --allow-unauthenticated \
+            --service-account ${{ matrix.runtime_sa }} \
+            --memory 1Gi --cpu 1 --min-instances 0 --max-instances 2 \
+            --add-volume name=private,type=cloud-storage,bucket=${{ matrix.bucket }} \
+            --add-volume-mount volume=private,mount-path=/mnt/private \
+            --set-env-vars PRIVATE_DATA_DIR=/mnt/private,ONLY_CLIENT=${{ matrix.client }},GOOGLE_CLOUD_PROJECT=${{ matrix.project }} \
+            --quiet
+      - name: 画面を作る
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          VITE_FIREBASE_API_KEY: ${{ env.FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ matrix.project }}.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: ${{ matrix.project }}
+        run: npm run build --workspace web
+      - name: 画面を Firebase Hosting に公開（/api は Cloud Run へ）
+        if: steps.ready.outputs.ok == 'true'
+        run: npx --yes firebase-tools@13.29.1 deploy --only hosting --project ${{ matrix.project }} --non-interactive
