@@ -1,0 +1,15 @@
+{
+  "_説明": "Cloud Run 版で公開する会社の一覧（会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける）。接続用の鍵やパスワードは書かない。GitHub の Actions の変数（Variables）に、key を大文字にした名前で入れる：GCP_WIF_PROVIDER_<KEY>、GCP_DEPLOY_SA_<KEY>、FIREBASE_API_KEY_<KEY>。手順は docs/cloud-run.md",
+  "sites": [
+    {
+      "key": "dnt",
+      "clientId": "donuts-mid",
+      "project": "az-bi-dnt",
+      "url": "https://az-bi-dnt.web.app",
+      "region": "asia-northeast1",
+      "service": "recruit-bi-api",
+      "bucket": "az-bi-dnt-private",
+      "runtimeServiceAccount": "bi-runtime@az-bi-dnt.iam.gserviceaccount.com"
+    }
+  ]
+}
