@@ -21,7 +21,7 @@ export interface TokenInfo {
   uid: string;
   email: string;
   emailVerified: boolean;
-  /** google.com／password など */
+  /** google.com／microsoft.com／password など */
   provider: string;
   /** 以前の方式（Firebaseの権限の印）。あればこちらを優先する */
   claimRole?: string;
@@ -46,17 +46,27 @@ export interface UserStore {
   save(list: UserEntry[]): Promise<void>;
 }
 
-/** 誰が見ているかを決める：①権限の印 ②画面で追加した一覧（メール確認済みのみ。メールアドレスが一致する人 → ドメインが一致する人の順） ③自社ドメインのGoogleアカウント */
+/**
+ * 誰が見ているかを決める：①権限の印 ②画面で追加した一覧（メール確認済みのみ。メールアドレスが一致する人 → ドメインが一致する人の順） ③自社ドメインのGoogleアカウント
+ * Microsoftでのログインは、Firebaseが「確認済み」の印を付けないことがある。Microsoftは、会社が持ち主と確認していない
+ * ドメインのメールアドレスを渡さない（2023年6月以降に登録したアプリの標準）ので、Microsoftから届いたメールは確認済みとして扱う。
+ * ただし自社担当（③）になれるのは、今まで通りGoogleアカウントだけ。
+ */
 export async function resolveViewer(t: TokenInfo, store: UserStore, perms: Permissions): Promise<Viewer> {
   const base = { uid: t.uid, email: t.email };
   if (t.claimRole) return { ...base, role: t.claimRole, clientId: t.claimClientId };
   const email = t.email.toLowerCase();
-  const list = t.emailVerified ? await store.list() : [];
+  const list = mailTrusted(t) ? await store.list() : [];
   const entry = list.find((u) => u.email === email) ?? list.find((u) => isDomainEntry(u.email) && email.endsWith(u.email));
   if (entry && perms.roles[entry.role]) return { ...base, role: entry.role, clientId: entry.clientId };
   const role = internalRole(perms, t.email, t.emailVerified, t.provider);
   if (!role && !t.emailVerified && t.provider === 'password') return { ...base, role: '', unverified: true };
   return { ...base, role };
+}
+
+/** メールアドレスを本人のものとして扱ってよいか */
+export function mailTrusted(t: TokenInfo): boolean {
+  return t.emailVerified || (t.provider === 'microsoft.com' && t.email.includes('@'));
 }
 
 /** メモリに持つ一覧（テスト・ローカル用） */

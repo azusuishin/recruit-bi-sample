@@ -18,6 +18,12 @@ const tokens: Record<string, TokenInfo> = {
   colleagueUnverified: { uid: 'cu', email: 'other@genetec.test', emailVerified: false, provider: 'password' },
   lookalike: { uid: 'l', email: 'x@evil-genetec.test', emailVerified: true, provider: 'google.com' },
   subdomain: { uid: 's', email: 'x@sub.genetec.test', emailVerified: true, provider: 'google.com' },
+  // Microsoftでのログインは、Firebaseが「確認済み」の印を付けないことがある
+  msColleague: { uid: 'm1', email: 'Ms.User@genetec.test', emailVerified: false, provider: 'microsoft.com' },
+  msPerson: { uid: 'm2', email: 'ms.person@genetec.test', emailVerified: false, provider: 'microsoft.com' },
+  msStranger: { uid: 'm3', email: 'x@other-company.test', emailVerified: false, provider: 'microsoft.com' },
+  msInternal: { uid: 'm4', email: 'someone@azu-rite.co.jp', emailVerified: true, provider: 'microsoft.com' },
+  msNoMail: { uid: 'm5', email: '', emailVerified: false, provider: 'microsoft.com' },
 };
 
 async function withServer(fn: (call: (method: string, path: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>) {
@@ -123,4 +129,29 @@ test('ドメインの許可を削除すると見られなくなる', () =>
     assert.equal((await call('GET', '/api/me', 'colleague')).status, 200);
     assert.equal((await call('DELETE', '/api/users?email=' + encodeURIComponent('@genetec.test'), 'editor')).status, 200);
     assert.equal((await call('GET', '/api/me', 'colleague')).status, 403);
+  }));
+
+test('Microsoftでログインした人も、一覧のメールアドレスかドメインに一致すれば見られる', () =>
+  withServer(async (call) => {
+    assert.equal((await call('GET', '/api/me', 'msPerson')).status, 403);
+    await call('POST', '/api/users', 'editor', { email: 'ms.person@genetec.test', role: 'manager', clientId: 'genetec-28' });
+    const me = await call('GET', '/api/me', 'msPerson');
+    assert.equal(me.status, 200);
+    assert.equal(me.body.role, 'manager');
+
+    assert.equal((await call('GET', '/api/me', 'msColleague')).status, 403);
+    await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'staff', clientId: 'genetec-28' });
+    const col = await call('GET', '/api/me', 'msColleague');
+    assert.equal(col.status, 200);
+    assert.equal(col.body.role, 'staff');
+    assert.equal((await call('GET', '/api/metrics/progress?client=sample-a', 'msColleague')).status, 403);
+  }));
+
+test('Microsoftでは、一覧に無い人・メールが届かない人は見られず、自社のドメインでも自社担当にならない', () =>
+  withServer(async (call) => {
+    await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'staff', clientId: 'genetec-28' });
+    assert.equal((await call('GET', '/api/me', 'msStranger')).status, 403);
+    assert.equal((await call('GET', '/api/me', 'msNoMail')).status, 403);
+    assert.equal((await call('GET', '/api/me', 'msInternal')).status, 403);
+    assert.equal((await call('GET', '/api/me', 'internal')).status, 200);
   }));

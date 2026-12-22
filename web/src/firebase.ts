@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { browserLocalPersistence, connectAuthEmulator, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
+import { browserLocalPersistence, connectAuthEmulator, getAuth, GoogleAuthProvider, OAuthProvider, setPersistence } from 'firebase/auth';
 
 const useEmulator = !import.meta.env.VITE_FIREBASE_API_KEY;
 
@@ -22,4 +22,9 @@ setPersistence(auth, browserLocalPersistence).catch(() => undefined);
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Microsoftの会社用アカウント（Microsoft 365・Entra ID）でのログイン。
+// 個人用アカウントを通さないことは、Microsoft側のアプリの登録（対象：複数の組織のみ）で決まる。ここの tenant は画面の案内を合わせるため。
+export const microsoftProvider = new OAuthProvider('microsoft.com');
+microsoftProvider.setCustomParameters({ prompt: 'select_account', tenant: 'organizations' });
 export const isDemo = useEmulator;

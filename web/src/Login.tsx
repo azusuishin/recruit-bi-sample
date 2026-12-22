@@ -1,6 +1,6 @@
 import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
 import { type FormEvent, useState } from 'react';
-import { auth, googleProvider, isDemo } from './firebase';
+import { auth, googleProvider, isDemo, microsoftProvider } from './firebase';
 
 const DEMO_USERS = [
   { email: 'tanaka@sample-a.test', label: 'A社 採用担当' },
@@ -74,6 +74,23 @@ export default function Login() {
     }
   }
 
+  async function microsoft() {
+    setError('');
+    try {
+      await signInWithPopup(auth, microsoftProvider);
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (code.includes('popup-closed') || code.includes('cancelled-popup')) return;
+      setError(
+        code.includes('account-exists-with-different-credential')
+          ? 'このメールアドレスは、別の方法（Googleまたはパスワード）で登録済みです。前回と同じ方法でログインしてください。'
+          : code.includes('operation-not-allowed')
+            ? 'Microsoftでのログインは、まだ準備中です。Googleかメールアドレスでログインしてください。'
+            : 'Microsoftでのログインに失敗しました。「管理者の承認が必要」と表示された場合は、会社のIT担当の方にこのアプリの利用を一度承認してもらってください。',
+      );
+    }
+  }
+
   return (
     <main className="login">
       <form className="login-card" onSubmit={submit}>
@@ -87,6 +104,15 @@ export default function Login() {
             <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z" />
           </svg>
           Googleアカウントでログイン
+        </button>
+        <button type="button" className="google microsoft" onClick={microsoft}>
+          <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+            <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+            <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+            <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+            <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+          </svg>
+          Microsoftアカウントでログイン
         </button>
         <div className="or"><span>{mode === 'signup' ? '招待されたメールアドレスでパスワードを設定' : 'またはメールアドレスで'}</span></div>
         <label htmlFor="email">メールアドレス</label>

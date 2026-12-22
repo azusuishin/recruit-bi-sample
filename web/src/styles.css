@@ -88,6 +88,7 @@ button { font: inherit; cursor: pointer; }
 /* ログイン：Googleでログイン */
 .google { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding: 11px; border: 1px solid #c9cfd8; border-radius: 8px; background: #fff; font-weight: 600; }
 .google:hover { background: #f6f7f9; }
+.google.microsoft { margin-top: 8px; }
 .or { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; color: var(--muted); font-size: 12px; }
 .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 
