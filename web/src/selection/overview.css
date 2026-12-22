@@ -18,7 +18,8 @@
 .ov-card-body > div:last-child { min-width: 0; }
 .ov-card-label { white-space: nowrap; }
 .ov-card-num { white-space: nowrap; }
-.ov-delta-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ov-delta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.ov-delta-row > * { flex: none; }
 .ov-delta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; animation: ov-pop 0.5s 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 .ov-delta.up { color: #15803d; background: #dcfce7; }
 .ov-delta.down { color: #c2410c; background: #ffedd5; }
