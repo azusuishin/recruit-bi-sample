@@ -24,7 +24,9 @@
         "midTarget",
         "midFlow",
         "flowPatterns",
-        "midEducation"
+        "midEducation",
+        "selCards",
+        "selTarget"
       ],
       "canSeeCost": false
     },
@@ -54,7 +56,10 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
-        "midEducation"
+        "midEducation",
+        "selCards",
+        "selTarget",
+        "selBudget"
       ],
       "canSeeCost": true
     },
@@ -84,7 +89,10 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
-        "midEducation"
+        "midEducation",
+        "selCards",
+        "selTarget",
+        "selBudget"
       ],
       "canSeeCost": true,
       "allClients": true,
@@ -116,7 +124,10 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
-        "midEducation"
+        "midEducation",
+        "selCards",
+        "selTarget",
+        "selBudget"
       ],
       "canSeeCost": true,
       "allClients": true,

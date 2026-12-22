@@ -4,6 +4,8 @@ import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
 import { CountTable, FunnelStrip, GroupStrips, HeadLabel, heat, Hidden, num, pct, Section, Skeleton, ym } from './parts';
+import { BudgetGauge, CumulativeCard, KpiCards, UnitTable, useOverview } from './Overview';
+import type { SelBudget, SelCards, SelTarget } from './types';
 import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegRow, Segments, StudentBands } from './types';
 
 const NAVY = '#0B2F6E';
@@ -30,16 +32,28 @@ function useMetric<T>(metric: string, q: string, onError: (m: string) => void): 
 type PageProps = { q: string; onError: (m: string) => void };
 
 /* ---------- 採用分析 ---------- */
-export function RecruitPage({ q, onError }: PageProps) {
+/** plan：目標（KPI比較）と予算（予算管理）を、この会社・この権限で使うか */
+export function RecruitPage({ q, onError, plan }: PageProps & { plan: { kpi: boolean; budget: boolean } }) {
+  const cards = useOverview<SelCards>('selCards', q, true, onError);
+  const target = useOverview<SelTarget>('selTarget', q, plan.kpi, onError);
+  const budget = useOverview<SelBudget>('selBudget', q, plan.budget, onError);
   const progress = useMetric<Progress>('progress', q, onError);
   const trend = useMetric<EntryTrend>('entryTrend', q, onError);
   const seg = useMetric<Segments>('segments', q, onError);
   const detail = useMetric<Detail>('detail', q, onError);
   return (
     <>
-      <Section title="全体進捗">
-        {!progress ? <Skeleton height={164} /> : progress.suppressed ? <Hidden height={164} n={progress.minCellSize} /> : <FunnelStrip data={progress} />}
+      <div className="ov-top">
+        <KpiCards cards={cards} target={plan.kpi ? target : undefined} />
+      </div>
+      <Section title="選考フロー" tone="navy" note="左から右へ。下の枠は、その段階でまだ止まっている人数">
+        {!progress ? <Skeleton height={164} /> : progress.suppressed ? <Hidden height={164} n={progress.minCellSize} /> : <FunnelStrip data={progress} phases />}
       </Section>
+      <div className={`ov-row${plan.budget ? '' : ' solo'}`}>
+        <CumulativeCard cards={cards} target={plan.kpi ? target : undefined} />
+        {plan.budget && <BudgetGauge budget={budget} />}
+        {plan.budget && <UnitTable budget={budget} />}
+      </div>
       <Section title="エントリー推移">
         <TrendBlock data={trend} />
       </Section>

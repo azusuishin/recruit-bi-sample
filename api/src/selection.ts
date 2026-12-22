@@ -104,6 +104,25 @@ export interface SelectionData {
   candidates: Candidate[];
   /** 職種ごとの採用目標数（入力用スプレッドシートから） */
   targets?: Record<string, number>;
+  /** 目標（段階ごとの人数）と予算。KPI比較・予算管理を使う会社だけ。サンプルではダミーを入れている */
+  plan?: SelectionPlan;
+}
+
+/** 新卒の目標と予算（金額は円） */
+export interface SelectionPlan {
+  note?: string;
+  /** 段階 key → 目標人数 */
+  targets?: Record<string, number>;
+  budget?: {
+    totalYen: number;
+    /** 今の時点で使っている予定の割合（%）。消化のペースを比べるのに使う */
+    planRate?: number;
+    /** 媒体ごとの費用。媒体名は初回エントリー経路と同じ書き方にする */
+    media: { name: string; costYen: number }[];
+    /** 単価を出す段階と、その目標単価（円） */
+    unitStage: string;
+    unitTargetYen?: number;
+  };
 }
 
 /** 絞り込みに使える項目。画面のプルダウンと1対1（元のBIと同じ並び） */
@@ -547,6 +566,96 @@ export function selectionFlow(p: Prepared, rows: Row[], saved: FlowSettings | un
   return { suppressed: false, kinds, saved: current, preview: !!preview, ...flowPatterns(people, preview ?? current, { minCellSize }) };
 }
 
+/* ---------- 画面上段のカード・累計グラフ・目標・予算 ---------- */
+
+/** カードに出す段階（formula にある key だけ使う）と、カードでの呼び名 */
+const CARD_KEYS: [string, string][] = [
+  ['entry', 'エントリー'],
+  ['seminarAttended', '説明会参加'],
+  ['finalPassed', '内定'],
+  ['accepted', '内定承諾'],
+];
+/** 累計グラフに出す段階 */
+const CUMULATIVE_KEY = 'seminarAttended';
+
+const shiftDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+
+/** 段階ごとに、その人が着いた日（後ろの段階に着いていれば、その日までに前の段階も通ったものとする）。着いていなければ '' */
+function stageDates(p: Prepared, r: Row): string[] {
+  const st = p.data.formula.stages;
+  const out = new Array<string>(st.length).fill('');
+  let later = '';
+  for (let i = st.length - 1; i >= 0; i--) {
+    const own = st[i].reachedBy.map((m) => r.c.milestones[m]).filter(Boolean).sort()[0] ?? '';
+    const d = own && later ? (own < later ? own : later) : own || later;
+    out[i] = d;
+    if (d) later = d;
+  }
+  // 着いた印はあるのに日付が無い段階は、エントリー日で数える（取り込み元に日付が無いことがある）
+  for (let i = 0; i < st.length; i++) if (!out[i] && (r.mask & (1 << i))) out[i] = r.c.entryDate;
+  return out;
+}
+
+/** 上段のカード（今と30日前の人数）と、累計グラフ（月末時点の累計） */
+export function selCards({ p, rows, minCellSize }: SelectionCtx) {
+  if (rows.length < minCellSize) return hidden(minCellSize);
+  const asOf = p.data.asOf;
+  const before = shiftDays(asOf, -30);
+  const idx = Object.fromEntries(p.data.formula.stages.map((s, i) => [s.key, i]));
+  const keys = CARD_KEYS.filter(([k]) => idx[k] !== undefined);
+  const dates = rows.map((r) => stageDates(p, r));
+  const countAt = (i: number, day: string) => dates.reduce((n, d) => n + (d[i] && d[i] <= day ? 1 : 0), 0);
+  const cards = keys.map(([key, label]) => ({ key, label, count: countAt(idx[key], asOf), prev: countAt(idx[key], before) }));
+  const ci = idx[CUMULATIVE_KEY];
+  const months = monthsOf(p);
+  const monthEnd = (m: string) => {
+    const [y, mo] = m.split('-').map(Number);
+    const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+    return last < asOf ? last : asOf;
+  };
+  const cumulative =
+    ci === undefined
+      ? null
+      : { key: CUMULATIVE_KEY, label: p.data.formula.stages[ci].label.replace('-', ''), series: months.map((m) => ({ month: m, count: countAt(ci, monthEnd(m)) })) };
+  return { suppressed: false, asOf, compareTo: before, cards, cumulative };
+}
+
+/** 目標（KPI比較を使う会社だけ）。カードの段階と累計グラフの段階の目標人数 */
+export function selTarget({ p }: SelectionCtx) {
+  const t = p.data.plan?.targets;
+  if (!t) return { suppressed: false, available: false as const };
+  const keys = [...CARD_KEYS.map(([k]) => k), CUMULATIVE_KEY];
+  return { suppressed: false, available: true as const, note: p.data.plan?.note ?? '', targets: Object.fromEntries(keys.filter((k) => typeof t[k] === 'number').map((k) => [k, t[k]])) };
+}
+
+/** 予算（予算管理を使う会社だけ・費用を見られる権限だけ）：消化率と、媒体ごとの単価 */
+export function selBudget({ p, rows, minCellSize }: SelectionCtx) {
+  const b = p.data.plan?.budget;
+  if (!b) return { suppressed: false, available: false as const };
+  const si = p.data.formula.stages.findIndex((s) => s.key === b.unitStage);
+  const usedYen = b.media.reduce((n, m) => n + m.costYen, 0);
+  const byRoute = groupBy(rows, (r) => r.c.firstEntryRoute);
+  const media = b.media.map((m) => {
+    const rs = byRoute.get(m.name) ?? [];
+    const small = rs.length < minCellSize;
+    const reached = si < 0 ? 0 : rs.filter((r) => (r.mask & (1 << si)) !== 0).length;
+    const unitYen = small || reached === 0 ? null : Math.round(m.costYen / reached);
+    return { name: m.name, costYen: m.costYen, entries: small ? null : rs.length, reached: small ? null : reached, unitYen, over: unitYen !== null && b.unitTargetYen !== undefined && unitYen > b.unitTargetYen };
+  });
+  return {
+    suppressed: false,
+    available: true as const,
+    totalYen: b.totalYen,
+    usedYen,
+    usedRate: b.totalYen > 0 ? Math.round((usedYen / b.totalYen) * 1000) / 10 : null,
+    planRate: b.planRate ?? null,
+    unitStage: b.unitStage,
+    unitLabel: si < 0 ? '' : p.data.formula.stages[si].label.replace('-', ''),
+    unitTargetYen: b.unitTargetYen ?? null,
+    media,
+  };
+}
+
 export const SELECTION_METRICS: Record<string, (ctx: SelectionCtx) => unknown> = {
   options,
   progress,
@@ -556,6 +665,9 @@ export const SELECTION_METRICS: Record<string, (ctx: SelectionCtx) => unknown> =
   interviewers,
   jobTypes,
   studentBands,
+  selCards,
+  selTarget,
+  selBudget,
   // 選考フローのパターンは設定と画面の指定を使うので、core.ts で selectionFlow を呼ぶ（ここは権限の確認用の印）
   flowPatterns: () => null,
 };

@@ -179,6 +179,8 @@ export function handleApi(
   const selection = data.selection(clientId);
   if (selection) {
     if (!SELECTION_METRICS[metric]) return deny('この指標を見る権限がありません');
+    // 予算（費用）は、費用を見られる権限の人にだけ返す
+    if (metric === 'selBudget' && !role.canSeeCost) return deny('この指標を見る権限がありません');
     const filters = parseFilters(query);
     // オプション「偏差値」を使わない会社では、偏差値の絞り込みを受け付けない
     if (!hasOption(features, 'deviation')) {

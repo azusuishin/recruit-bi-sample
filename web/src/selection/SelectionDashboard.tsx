@@ -73,7 +73,6 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           clientName={client.name.replace(/（サンプル）$/, '') + '様'}
           features={features}
           catalog={me.featureCatalog}
-          unavailable={['kpi', 'budget']}
           tabsFor={(f) => PAGES.filter((p) => p.hash !== 'users' && (p.hash !== 'students' || f.options.includes('deviation'))).map((p) => p.label)}
           onClose={() => setFeatOpen(false)}
           onSaved={(f) => {
@@ -180,7 +179,13 @@ export default function SelectionDashboard({ me }: { me: Me }) {
         )}
 
         <main key={current}>
-          {current === 'recruit' && <RecruitPage q={q} onError={setError} />}
+          {current === 'recruit' && (
+            <RecruitPage
+              q={q}
+              onError={setError}
+              plan={{ kpi: features.range !== 'ats' && me.metrics.includes('selTarget'), budget: features.range === 'budget' && me.metrics.includes('selBudget') }}
+            />
+          )}
           {current === 'interviewers' && <InterviewerPage q={q} onError={setError} />}
           {current === 'jobs' && <JobTypePage q={q} onError={setError} />}
           {current === 'students' && <StudentPage q={q} onError={setError} />}

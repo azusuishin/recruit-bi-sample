@@ -54,13 +54,37 @@ export function Skeleton({ height }: { height: number }) {
 
 /** 進捗の帯：段階ごとの人数（下に1つ前からの通過率）と、その段階の下に待ち人数。
  *  画面の横幅いっぱいに収め、横スクロールはさせない（狭い画面では段階を折り返す） */
-export function FunnelStrip({ data, target, achievement, from }: { data: Funnel; target?: number | null; achievement?: number | null; from?: string }) {
+/** 段階の名前から、上に出すまとまり（説明会・1次選考など）の名前を決める */
+function phaseOf(label: string): string {
+  if (label === 'エントリー') return '応募';
+  if (/^(内定|入社)/.test(label)) return '内定';
+  const head = label.split('-')[0];
+  return /^\d次$/.test(head) ? `${head}選考` : head === '最終' ? '最終選考' : head;
+}
+
+export function FunnelStrip({ data, target, achievement, from, phases }: { data: Funnel; target?: number | null; achievement?: number | null; from?: string; phases?: boolean }) {
   const start = from ? Math.max(0, data.stages.findIndex((s) => s.key === from)) : 0;
   const stages = data.stages.slice(start);
   const withTarget = target !== undefined;
   const waitOf = (key: string) => data.waiting.find((w) => w.column === key);
+  // まとまりの帯（隣り合う同じ名前の段階を1本にする）
+  const bands: { name: string; span: number }[] = [];
+  if (phases) for (const s of stages) {
+    const name = phaseOf(s.label);
+    if (bands.at(-1)?.name === name) bands.at(-1)!.span++;
+    else bands.push({ name, span: 1 });
+  }
   return (
-    <div className="strip-box">
+    <div className={`strip-box${phases ? ' fresh' : ''}`}>
+      {phases && (
+        <div className="strip-phases" style={{ ['--n' as string]: stages.length + (withTarget ? 1 : 0) }}>
+          {bands.map((b, i) => (
+            <div key={i} className={`phase${i % 2 ? ' alt' : ''}`} style={{ gridColumn: `span ${b.span}` }}>
+              {b.name}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="strip" style={{ ['--n' as string]: stages.length + (withTarget ? 1 : 0) }}>
         {stages.map((s, i) => {
           const w = waitOf(s.key);
@@ -70,10 +94,10 @@ export function FunnelStrip({ data, target, achievement, from }: { data: Funnel;
               <div className="stage-num">
                 <CountUp value={s.count} />
               </div>
-              <div className="stage-rate">{i === 0 && start === 0 ? '' : pct(s.rateFromPrev)}</div>
+              <div className="stage-rate">{i === 0 && start === 0 ? '' : phases ? <span className={`rate-chip${(s.rateFromPrev ?? 0) >= 70 ? ' hi' : ''}`}>{pct(s.rateFromPrev)}</span> : pct(s.rateFromPrev)}</div>
               <div className="stage-wait">
                 {w && (
-                  <div className={`wait ${w.kind}`}>
+                  <div className={`wait ${w.kind}${phases ? (/参加前/.test(w.label) ? ' tone-red' : ' tone-blue') : ''}`}>
                     <div className="wait-label">{w.label}</div>
                     <div className="wait-num">{num(w.count)}</div>
                   </div>

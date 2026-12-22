@@ -32,6 +32,8 @@ const rangeIndex = (r: Range) => RANGES.findIndex((x) => x.key === r);
 export const METRIC_NEEDS: Record<string, { range?: Range; option?: OptionKey }> = {
   midTarget: { range: 'kpi' },
   midBudget: { range: 'budget' },
+  selTarget: { range: 'kpi' },
+  selBudget: { range: 'budget' },
   midEducation: { option: 'deviation' },
   studentBands: { option: 'deviation' },
 };

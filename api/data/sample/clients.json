@@ -14,7 +14,7 @@
     "formula": "genetec-28",
     "cohortLabel": "28卒",
     "features": {
-      "range": "ats",
+      "range": "budget",
       "options": [
         "deviation"
       ]
