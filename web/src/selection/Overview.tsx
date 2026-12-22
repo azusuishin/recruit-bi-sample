@@ -203,8 +203,7 @@ export function BudgetGauge({ budget }: { budget?: SelBudget }) {
       </div>
       <div className="ov-gauge" role="img" aria-label={`予算の消化率 ${rate}%`}>
         <div className="ov-gauge-liquid" style={{ height: `${level}%` }}>
-          <div className="ov-wave back" />
-          <div className="ov-wave" />
+          <div className="ov-surface" />
         </div>
         <div className="ov-gauge-text">
           <div className="ov-gauge-num">{Math.round(rate)}%</div>

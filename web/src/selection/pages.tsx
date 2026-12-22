@@ -9,7 +9,7 @@ import type { SelBudget, SelCards, SelTarget } from './types';
 import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegRow, Segments, StudentBands } from './types';
 
 const NAVY = '#0B2F6E';
-const PIE = ['#1F5FD6', '#8E3FB8', '#14A3B8', '#E0577A', '#9AA3B2', '#F2A541'];
+const PIE = ['#1A4A9C', '#14B8A6', '#7DD3FC', '#F59E0B', '#B8C0CC', '#6D5BD0'];
 
 /** 指標1つ分を取ってくる。条件が変わったら取り直す（前の数字は残したまま差し替える） */
 function useMetric<T>(metric: string, q: string, onError: (m: string) => void): T | undefined {

@@ -29,11 +29,10 @@
 .ov-panel-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: #111827; }
 .ov-reached { padding: 4px 14px; border-radius: 999px; background: #15803d; color: #fff; font-size: 13px; font-weight: 800; animation: ov-pop 0.5s 1.4s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 
-/* 液体ゲージ：水面が揺れながら消化率まで満ちる */
+/* 液体ゲージ：まっすぐな水面のまま、消化率まで満ちる */
 .ov-gauge { position: relative; width: 220px; height: 220px; margin: 18px auto 10px; border-radius: 50%; background: #f1f4f8; border: 6px solid #fff; box-shadow: 0 0 0 1px #e2e6ec, 0 10px 30px rgba(16, 24, 40, 0.08); overflow: hidden; }
-.ov-gauge-liquid { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #22c3b5, #1a4a9c); transition: height 1.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.ov-wave { position: absolute; left: 0; top: -14px; width: 200%; height: 28px; background: radial-gradient(28px 14px at 28px 14px, #22c3b5 98%, transparent 100%) 0 0 / 56px 28px repeat-x; animation: ov-wave 3.2s linear infinite; }
-.ov-wave.back { top: -10px; opacity: 0.45; animation-duration: 4.6s; animation-direction: reverse; }
+.ov-gauge-liquid { position: absolute; z-index: 0; isolation: isolate; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #22c3b5, #1a4a9c); transition: height 1.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ov-surface { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: rgba(255, 255, 255, 0.55); }
 .ov-gauge-text { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #fff; text-shadow: 0 1px 8px rgba(11, 47, 110, 0.35); }
 .ov-gauge-num { font-size: 46px; font-weight: 800; line-height: 1; }
 .ov-gauge-sub { font-size: 12px; margin-top: 6px; }
@@ -47,9 +46,8 @@
 
 @keyframes ov-rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes ov-pop { from { opacity: 0; transform: scale(0.6); } }
-@keyframes ov-wave { to { transform: translateX(-56px); } }
 @keyframes ov-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(194, 65, 12, 0.25); } 50% { box-shadow: 0 0 0 6px rgba(194, 65, 12, 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .ov-card, .ov-delta, .ov-reached, .ov-wave, .ov-over { animation: none; }
+  .ov-card, .ov-delta, .ov-reached, .ov-over { animation: none; }
   .ov-ring-arc, .ov-gauge-liquid { transition: none; }
 }

@@ -142,9 +142,10 @@ export function GroupStrips({ groups, withTarget, tone }: { groups: Group[]; wit
 }
 
 export function heat(v: number, max: number, hue: 'navy' | 'teal' | 'violet') {
-  const a = max > 0 ? 0.06 + (v / max) * 0.7 : 0.06;
-  const rgb = hue === 'navy' ? '31,95,214' : hue === 'teal' ? '20,163,184' : '142,63,184';
-  return { background: `rgba(${rgb},${a.toFixed(2)})`, color: a > 0.48 ? '#fff' : '#1B2433' };
+  // 濃くなりすぎないように上限を抑え、色は青・青緑・すみれの落ち着いた色にする
+  const a = max > 0 ? 0.04 + (v / max) * 0.5 : 0.04;
+  const rgb = hue === 'navy' ? '26,74,156' : hue === 'teal' ? '15,163,154' : '109,91,208';
+  return { background: `rgba(${rgb},${a.toFixed(2)})`, color: a > 0.4 ? '#fff' : '#1B2433' };
 }
 
 /** 月や面接官ごとの人数・通過率の表 */
