@@ -18,8 +18,47 @@ export function featureSummary(f: Features, catalog: FeatureCatalog): string {
   return opts.length ? `${range}｜${opts.join('・')}` : range;
 }
 
-export function FeatureBadge(p: { features: Features; catalog: FeatureCatalog; onClick?: () => void; tone?: 'dark' | 'light' }) {
+export function FeatureBadge(p: { features: Features; catalog: FeatureCatalog; onClick?: () => void; tone?: 'dark' | 'light' | 'side' }) {
   const text = featureSummary(p.features, p.catalog);
+  if (p.tone === 'side') {
+    // 左メニュー用：範囲は3段の目盛り、オプションは小さな札で見せる
+    const idx = p.catalog.ranges.findIndex((r) => r.key === p.features.range);
+    const opts = p.features.options.map((o) => p.catalog.options.find((x) => x.key === o)?.label.replace(/^外部データ：/, '') ?? o);
+    const body = (
+      <>
+        <span className="feat-side-head">
+          <span>使っている機能</span>
+          {p.onClick && <span className="feat-side-edit">変更</span>}
+        </span>
+        <span className="feat-steps">
+          {p.catalog.ranges.map((r, i) => (
+            <span key={r.key} className={`feat-step${i <= idx ? ' on' : ''}`}>
+              <span className="feat-step-bar" />
+              {r.short}
+            </span>
+          ))}
+        </span>
+        {opts.length > 0 && (
+          <span className="feat-side-opts">
+            {opts.map((o) => (
+              <span key={o} className="feat-side-opt">
+                ＋{o}
+              </span>
+            ))}
+          </span>
+        )}
+      </>
+    );
+    return p.onClick ? (
+      <button className="feat-side" onClick={p.onClick} title={`機能の範囲を変える（今：${text}）`}>
+        {body}
+      </button>
+    ) : (
+      <span className="feat-side static" title={text}>
+        {body}
+      </span>
+    );
+  }
   return p.onClick ? (
     <button className={`feat-badge ${p.tone ?? 'dark'}`} onClick={p.onClick} title="機能の範囲を変える">
       <span className="feat-badge-lab">機能</span>
@@ -107,7 +146,7 @@ export default function FeaturePanel(p: {
             </section>
             <section>
               <h3>オプション：外部データ</h3>
-              <div className="feat-opts">
+              <div className="feat-side-opts">
                 {p.catalog.options.map((o) => {
                   const on = f.options.includes(o.key);
                   return (

@@ -34,3 +34,17 @@
   .feat-steps li + li::before { content: '↓'; left: 50%; top: -12px; transform: translateX(-50%); }
   .feat-steps button { margin-left: 0; width: 100%; min-height: 0; }
 }
+
+/* 左メニュー用の「使っている機能」 */
+.feat-side { display: grid; gap: 8px; width: 100%; text-align: left; font: inherit; background: #f7f8fa; border: 1px solid #e6e9ee; border-radius: 14px; padding: 10px 12px 12px; color: #1b2433; transition: border-color 0.2s ease, background 0.2s ease; }
+button.feat-side:hover { border-color: #b9e6df; background: #f2fbf9; }
+.feat-side.static { cursor: default; }
+.feat-side-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: #8a93a3; letter-spacing: 0.04em; }
+.feat-side-edit { color: #0f766e; font-size: 11px; }
+.feat-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.feat-step { display: grid; gap: 5px; font-size: 11px; font-weight: 700; color: #a3abb8; text-align: center; white-space: nowrap; }
+.feat-step-bar { height: 4px; border-radius: 2px; background: #e2e6ec; }
+.feat-step.on { color: #0b5a6e; }
+.feat-step.on .feat-step-bar { background: linear-gradient(90deg, #1a4a9c, #14b8a6); }
+.feat-side-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.feat-side-opt { font-size: 11px; font-weight: 700; color: #0b5a6e; background: #e3f3fd; border-radius: 999px; padding: 2px 8px; }

@@ -94,7 +94,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           ))}
         </nav>
         <div className="side-feat">
-          <FeatureBadge features={features} catalog={me.featureCatalog} tone="light" onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />
+          <FeatureBadge features={features} catalog={me.featureCatalog} tone="side" onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />
         </div>
         <div className="side-foot">
           <div className="side-user" title={me.email}>
