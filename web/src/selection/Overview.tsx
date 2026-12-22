@@ -105,9 +105,12 @@ export function KpiCards({ cards, target }: { cards?: SelCards; target?: SelTarg
                   <span className="unit">人</span>
                 </div>
                 {goal !== undefined && <div className="ov-card-goal">目標 {num(goal)}人</div>}
-                <span className={`ov-delta ${d >= 0 ? 'up' : 'down'}`}>
-                  {d >= 0 ? '▲' : '▼'} {num(Math.abs(d))}人<span className="ov-delta-sub">30日前から</span>
-                </span>
+                <div className="ov-delta-row">
+                  <span className={`ov-delta ${d >= 0 ? 'up' : 'down'}`}>
+                    {d >= 0 ? '▲' : '▼'} {num(Math.abs(d))}人
+                  </span>
+                  <span className="ov-delta-sub">30日前比</span>
+                </div>
               </div>
             </div>
           </div>
