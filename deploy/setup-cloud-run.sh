@@ -25,11 +25,12 @@ say "1/8 プロジェクト $PROJECT_ID"
 if gcloud projects describe "$PROJECT_ID" >/dev/null 2>&1; then
   echo "  もうあります"
 else
+  # プロジェクトの表示名に日本語は使えない（英数字・空白・ハイフンなど、30文字まで）
   ORG=$(gcloud organizations list --format='value(ID)' 2>/dev/null | head -1)
   if [ -n "$ORG" ]; then
-    gcloud projects create "$PROJECT_ID" --name="採用BI $PROJECT_ID" --organization="$ORG" || exit 1
+    gcloud projects create "$PROJECT_ID" --name="Recruit BI $PROJECT_ID" --organization="$ORG" || exit 1
   else
-    gcloud projects create "$PROJECT_ID" --name="採用BI $PROJECT_ID" || exit 1
+    gcloud projects create "$PROJECT_ID" --name="Recruit BI $PROJECT_ID" || exit 1
   fi
 fi
 gcloud config set project "$PROJECT_ID" >/dev/null
