@@ -7,7 +7,7 @@
  *   段階2（目標）… データに targets（年度ごとの採用目標）があるときだけ midTarget が数字を返す
  *   段階3（予算）… データに budget（年度ごとの予算と費用）があるときだけ midBudget が数字を返す（費用を見られる権限のみ）
  */
-import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, parseFlowPreview } from './flow.js';
+import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, NO_STEP, parseFlowPreview, patternOf } from './flow.js';
 import { allows, BASE_FEATURES, type Features, hasOption } from './features.js';
 import type { ClientSettings } from './settings.js';
 
@@ -68,6 +68,8 @@ export interface MidFormula {
   drops: { key: string; label: string }[];
   leadtimes: { label: string; from: string; to: string; total?: boolean }[];
   smallRate?: number;
+  /** 率の割り方の初めの値（画面のプルダウンで変えられる）。書いていない会社は all（全員で割る） */
+  rateBase?: RateBase;
   /** 選考フローのパターンの数え方（画面で保存した設定が無いときに使う） */
   flow?: FlowSettings;
 }
@@ -130,10 +132,24 @@ const DEV_ORDER = [...DEV_BANDS.map(([, l]) => l), DEV_NOT_FOUND, DEV_NO_SCHOOL]
 const normSchool = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
 export type MidDimKey = (typeof MID_DIMS)[number]['key'];
 
+/**
+ * 率の割り方。新卒DNTの決定（分子と分母の両方のデータがそろっている人だけで割る。ほかの2つも選べる）にそろえる。
+ * - decided：その段階の結果が出た人だけで割る（結果待ちの人は、その段階の率からだけ外す）
+ * - closed ：いま選考中の人を、すべての率から外す
+ * - all    ：選考中の人も含めて全員で割る
+ */
+export const RATE_BASES = [
+  { key: 'decided', label: '結果が出た人だけ' },
+  { key: 'closed', label: '選考中の人を除く' },
+  { key: 'all', label: '全員（選考中も含む）' },
+] as const;
+export type RateBase = (typeof RATE_BASES)[number]['key'];
+
 export interface MidFilters {
   /** 年度（開始の年。2026 なら 2026年4月〜2027年3月） */
   fy?: number;
-  values: Partial<Record<MidDimKey, string[]>>;
+  /** 絞り込みの値。rateBase（率の割り方）は人数を絞り込まないが、答えの使い回し（core.ts の key は values を見る）が混ざらないようここに入れる */
+  values: Partial<Record<MidDimKey | 'rateBase', string[]>>;
 }
 
 export function parseMidFilters(q: Record<string, unknown>): MidFilters {
@@ -145,6 +161,8 @@ export function parseMidFilters(q: Record<string, unknown>): MidFilters {
       .slice(0, 50);
     if (list.length) values[d.key] = list;
   }
+  const rb = RATE_BASES.find((b) => b.key === q.rateBase);
+  if (rb) values.rateBase = [rb.key];
   const fy = typeof q.fy === 'string' && /^\d{4}$/.test(q.fy) ? Number(q.fy) : undefined;
   return { fy, values };
 }
@@ -219,7 +237,7 @@ const DIM_INDEX = Object.fromEntries(MID_DIMS.map((d, i) => [d.key, i])) as Reco
 
 /** 年度以外の絞り込み */
 function applyDims(p: MidPrepared, f: MidFilters): Row[] {
-  const checks = (Object.entries(f.values) as [MidDimKey, string[]][]).map(([k, list]) => [DIM_INDEX[k], new Set(list)] as const);
+  const checks = (Object.entries(f.values) as [MidDimKey, string[]][]).filter(([k]) => k in DIM_INDEX).map(([k, list]) => [DIM_INDEX[k], new Set(list)] as const);
   if (!checks.length) return p.rows;
   return p.rows.filter((r) => checks.every(([i, set]) => set.has(r.dims[i])));
 }
@@ -236,6 +254,53 @@ function countStages(p: MidPrepared, rows: Row[]): number[] {
     for (let i = 0; m !== 0 && i < n; i++, m >>>= 1) if (m & 1) out[i]++;
   }
   return out;
+}
+
+/** いま使う率の割り方：画面で選んだもの → 計算式の初めの値 → 全員 */
+const rateBaseOf = (ctx: MidCtx): RateBase => (ctx.f.values.rateBase?.[0] as RateBase | undefined) ?? ctx.p.data.formula.rateBase ?? 'all';
+
+/**
+ * 段階 from から段階 to へ進んだかが、まだ決まっていない（データがそろっていない）人か。r は from に着いていて to に着いていない人。
+ * - to が「通過」の段階：その選考の結果が空で、まだ選考中か、もう後ろの段階に進んでいる（結果の記録が抜けている）
+ * - それ以外の段階：まだ選考中で、後ろの段階にも進んでおらず、不通過・辞退の結果も付いていない
+ */
+function undecided(p: MidPrepared, r: Row, to: number): boolean {
+  const active = r.c.state === '選考中';
+  const later = r.mask >>> (to + 1) !== 0;
+  const pass = p.data.formula.stages[to].reachedBy.find((x) => x.startsWith('pass:'));
+  if (pass) return !r.c.steps[pass.slice(5) as StepKey]?.r && (active || later);
+  return active && !later && !Object.values(r.c.steps).some((s) => s?.r === 'fail' || s?.r === 'decline');
+}
+
+export interface Ratio {
+  num: number;
+  den: number;
+  rate: number | null;
+}
+/** 段階 from から to への率（分子・分母つき）。割り方は画面で選んだもの */
+function ratio(ctx: MidCtx, rows: Row[], to: number, from: number): Ratio {
+  const { p } = ctx;
+  if (to < 0 || from < 0) return { num: 0, den: 0, rate: null };
+  const mode = rateBaseOf(ctx);
+  // 情報登録（全員）からの率は、待ちの区別が無いので全員で割る
+  const everyone = p.data.formula.stages[from].reachedBy.includes('always');
+  const t = 1 << to;
+  const f = 1 << from;
+  let num = 0;
+  let den = 0;
+  for (const r of rows) {
+    if (mode === 'all') {
+      if (r.mask & t) num++;
+      if (r.mask & f) den++;
+      continue;
+    }
+    if (!(r.mask & f)) continue;
+    if (mode === 'closed' && r.c.state === '選考中') continue;
+    if (r.mask & t) num++;
+    else if (mode === 'decided' && !everyone && undecided(p, r, to)) continue;
+    den++;
+  }
+  return { num, den, rate: rate(num, den) };
 }
 
 const has = (p: MidPrepared, r: Row, key: string) => (r.mask & (p.bit[key] ?? 0)) !== 0;
@@ -334,6 +399,8 @@ function buildOptions({ p, minCellSize, settings, features = BASE_FEATURES }: Mi
     planNote: p.data.planNote ?? '',
     formulaStatus: p.data.formula.status,
     currentFy: p.currentFy,
+    rateBases: RATE_BASES,
+    rateBase: p.data.formula.rateBase ?? 'all',
     years,
     stages: p.data.formula.stages.map((st, i) => ({ key: st.key, label: st.label, from: p.fromIdx[i] < 0 ? '' : p.data.formula.stages[p.fromIdx[i]].label })),
     dims,
@@ -362,8 +429,10 @@ export function midOverview(ctx: MidCtx) {
   const idx = (k: string) => st.findIndex((s) => s.key === k);
   const flow = st.map((s, i) => {
     const fi = p.fromIdx[i];
-    const curRate = fi < 0 ? null : rate(C[i], C[fi]);
-    const prevRate = fi < 0 ? null : rate(P[i], P[fi]);
+    const now = ratio(ctx, cur, i, fi);
+    const before = ratio(ctx, prev, i, fi);
+    const curRate = now.rate;
+    const prevRate = before.rate;
     return {
       key: s.key,
       label: s.label,
@@ -373,6 +442,10 @@ export function midOverview(ctx: MidCtx) {
       prevCount: P[i],
       rate: curRate,
       prevRate,
+      num: now.num,
+      den: now.den,
+      prevNum: before.num,
+      prevDen: before.den,
       diff: curRate !== null && prevRate !== null ? r1(curRate - prevRate) : null,
     };
   });
@@ -392,10 +465,10 @@ export function midOverview(ctx: MidCtx) {
   const fn = idx('final');
   const a = idx('accept');
   const pick = (arr: number[], i: number) => (i >= 0 ? arr[i] : 0);
-  const offerRateCur = rate(pick(C, o), pick(C, e));
-  const offerRatePrev = rate(pick(P, o), pick(P, e));
-  const finalRateCur = rate(pick(C, fp), pick(C, fn));
-  const finalRatePrev = rate(pick(P, fp), pick(P, fn));
+  const offerRateCur = ratio(ctx, cur, o, e).rate;
+  const offerRatePrev = ratio(ctx, prev, o, e).rate;
+  const finalRateCur = ratio(ctx, cur, fp, fn).rate;
+  const finalRatePrev = ratio(ctx, prev, fp, fn).rate;
   const jobs = new Set(cur.filter((r) => has(p, r, 'entry')).map((r) => r.c.job)).size;
   const noFinal = cur.filter((r) => has(p, r, 'offer') && !r.c.steps.final).length;
 
@@ -465,6 +538,8 @@ export function midChannel(ctx: MidCtx) {
   const { p, minCellSize } = ctx;
   const { cur } = scope(ctx);
   if (cur.length < minCellSize) return hidden(minCellSize);
+  const at = (k: string) => p.data.formula.stages.findIndex((s) => s.key === k);
+  const [ei, oi, ai] = [at('entry'), at('offer'), at('accept')];
   const sum = (rows: Row[]) => {
     let entry = 0,
       offer = 0,
@@ -474,7 +549,9 @@ export function midChannel(ctx: MidCtx) {
       if (has(p, r, 'offer')) offer++;
       if (has(p, r, 'accept')) accept++;
     }
-    return { entry, offer, accept, rate: rate(offer, entry), acceptRate: rate(accept, offer) };
+    const o = ratio(ctx, rows, oi, ei);
+    const a = ratio(ctx, rows, ai, oi);
+    return { entry, offer, accept, rate: o.rate, num: o.num, den: o.den, acceptRate: a.rate, acceptNum: a.num, acceptDen: a.den };
   };
   const total = sum(cur);
   const mk = (keys: Record<string, string>, rows: Row[]) =>
@@ -507,7 +584,7 @@ export function midJob(ctx: MidCtx) {
     .map(([label, rs]) => {
       if (rs.length < minCellSize) return { label, suppressed: true as const };
       const n = countStages(p, rs);
-      return { label, suppressed: false as const, entry: n[ei], offer: n[oi], rate: rate(n[oi], n[ei]) };
+      return { label, suppressed: false as const, entry: n[ei], offer: n[oi], ...ratio(ctx, rs, oi, ei) };
     })
     .sort((a, b) => ('entry' in b ? b.entry! : 0) - ('entry' in a ? a.entry! : 0));
   const matrix = [...groupBy(cur, (r) => `${r.c.dept}\u0000${r.c.cat}`).entries()]
@@ -518,7 +595,7 @@ export function midJob(ctx: MidCtx) {
       return { dept, cat, suppressed: false as const, counts: cols.map((i) => n[i]) };
     })
     .sort((a, b) => a.dept.localeCompare(b.dept, 'ja') || ('counts' in b ? b.counts![0] : 0) - ('counts' in a ? a.counts![0] : 0));
-  return { suppressed: false, columns, total: cols.map((i) => C[i]), totalRate: rate(C[oi], C[ei]), byCat, matrix };
+  return { suppressed: false, columns, total: cols.map((i) => C[i]), totalRate: ratio(ctx, cur, oi, ei).rate, byCat, matrix };
 }
 
 const MONTH_KEYS = ['entry', 'docPass', 'first', 'final', 'finalPass', 'offer', 'accept'];
@@ -566,12 +643,15 @@ export function midMonthly(ctx: MidCtx) {
           })
           .filter((v): v is number => v !== null && v >= 0)
       : [];
+    const ratios = cols.map((ci, i) => (i === 0 ? null : ratio(ctx, rs, ci, p.fromIdx[ci])));
     return {
       label,
       suppressed: false as const,
       counts,
       // 通過率は計算式の from の段階から（最終面接は1次通過から）
-      rates: cols.map((ci, i) => (i === 0 || p.fromIdx[ci] < 0 ? null : rate(n[ci], n[p.fromIdx[ci]]))),
+      rates: ratios.map((x) => x?.rate ?? null),
+      nums: ratios.map((x) => x?.num ?? 0),
+      bases: ratios.map((x) => x?.den ?? 0),
       drops: drops.map((d) => rs.filter((r) => r.c.state === d.key).length),
       days: stats(days).avg,
     };
@@ -608,7 +688,23 @@ export function midPerson(ctx: MidCtx) {
     if (r.c.steps.first?.by) names.add(r.c.steps.first.by);
     if (r.c.steps.final?.by) names.add(r.c.steps.final.by);
   }
-  const tally = (list: MidStep[]) => {
+  const at = (k: string) => p.data.formula.stages.findIndex((s) => s.key === k);
+  const mode = rateBaseOf(ctx);
+  /** その面接の通過率。割り方は画面で選んだもの */
+  const passRate = (rows: Row[], key: 'first' | 'final', passStage: string): Ratio => {
+    let num = 0;
+    let den = 0;
+    for (const r of rows) {
+      const ok = r.c.steps[key]!.r === 'pass';
+      if (mode === 'closed' && r.c.state === '選考中') continue;
+      if (mode === 'decided' && !ok && at(passStage) >= 0 && undecided(p, r, at(passStage))) continue;
+      if (ok) num++;
+      den++;
+    }
+    return { num, den, rate: rate(num, den) };
+  };
+  const tally = (rows: Row[], key: 'first' | 'final', passStage: string) => {
+    const list = rows.map((r) => r.c.steps[key]!);
     let pass = 0,
       fail = 0,
       decline = 0,
@@ -619,7 +715,7 @@ export function midPerson(ctx: MidCtx) {
       else if (s.r === 'decline') decline++;
       else wait++;
     }
-    return { n: list.length, wait, pass, fail, decline, rate: rate(pass, list.length) };
+    return { n: list.length, wait, pass, fail, decline, ...passRate(rows, key, passStage) };
   };
   const rows = [...names].map((name) => {
     const firstRows = cur.filter((r) => r.c.steps.first?.by === name);
@@ -627,13 +723,16 @@ export function midPerson(ctx: MidCtx) {
     const n = firstRows.length + finalRows.length;
     if (n < minCellSize) return { name, suppressed: true as const };
     const offer = firstRows.filter((r) => has(p, r, 'offer')).length;
+    const shown = ratio(ctx, firstRows, at('offer'), at('first'));
     return {
       name,
       suppressed: false as const,
-      first: tally(firstRows.map((r) => r.c.steps.first!)),
+      first: tally(firstRows, 'first', 'firstPass'),
       offer,
-      offerRate: rate(offer, firstRows.length),
-      final: tally(finalRows.map((r) => r.c.steps.final!)),
+      offerRate: shown.rate,
+      offerNum: shown.num,
+      offerDen: shown.den,
+      final: tally(finalRows, 'final', 'finalPass'),
     };
   });
   rows.sort((a, b) => ('first' in b ? b.first!.n : 0) - ('first' in a ? a.first!.n : 0));
@@ -773,7 +872,7 @@ export function midTarget(ctx: MidCtx) {
         key: s.key,
         label: s.label,
         targetRate: t.stageRates?.[s.key] ?? null,
-        actualRate: p.fromIdx[s.i] < 0 ? null : rate(C[s.i], C[p.fromIdx[s.i]]),
+        actualRate: ratio(ctx, inTarget, s.i, p.fromIdx[s.i]).rate,
         target: full,
         targetToDate: toDate,
         actual: C[s.i],
@@ -934,7 +1033,7 @@ export function midEducation(ctx: MidCtx) {
       .map(([label, rs]) => {
         if (rs.length < minCellSize) return { label, suppressed: true as const };
         const n = countStages(p, rs);
-        return { label, suppressed: false as const, counts: cols.map((i) => n[i]), rate: rate(n[oi], n[ei]) };
+        return { label, suppressed: false as const, counts: cols.map((i) => n[i]), ...ratio(ctx, rs, oi, ei) };
       })
       .sort((a, b) => (order ? order.indexOf(a.label) - order.indexOf(b.label) : ('counts' in b ? b.counts![0] : 0) - ('counts' in a ? a.counts![0] : 0)));
   const devIdx = MID_DIMS.findIndex((d) => d.key === 'devBand');
@@ -945,7 +1044,7 @@ export function midEducation(ctx: MidCtx) {
   return {
     suppressed: false,
     columns: cols.map((i) => ({ key: st[i].key, label: st[i].label })),
-    total: { counts: cols.map((i) => C[i]), rate: rate(C[oi], C[ei]) },
+    total: { counts: cols.map((i) => C[i]), ...ratio(ctx, cur, oi, ei) },
     byBand: table(devIdx, DEV_ORDER),
     byGroup: table(grpIdx),
     coverage: {
@@ -981,11 +1080,181 @@ export function midFlow(ctx: MidCtx) {
     savedAt: ctx.settings?.flow ? (ctx.settings.updatedAt ?? '') : '',
     preview: !!preview,
     ...flowPatterns(people, preview ?? saved, { minCellSize }),
+    // 中途：パターンごとの選考の進み方（保存前のプレビューでは出さない）
+    progress: preview ? null : patternProgress(ctx, cur, saved),
+  };
+}
+
+/** 選考の流れの表に出す段階（計算式にあるものだけ） */
+const PROGRESS_KEYS = ['entry', 'docPass', 'first', 'firstPass', 'second', 'final', 'finalPass', 'offer', 'accept'];
+const PROGRESS_TOP = 10;
+
+/**
+ * 選考フローのパターンごとに、段階ごとの人数・通過率・いまの状態・かかっている日数を出す。
+ * 通過率は計算式の from の段階から（最終面接は1次通過から）。日数は計算式の total の区間（エントリー→内定承諾など）の中央値
+ */
+function patternProgress(ctx: MidCtx, rows: Row[], s: FlowSettings) {
+  const { p, minCellSize } = ctx;
+  const st = p.data.formula.stages;
+  const cols = PROGRESS_KEYS.map((k) => st.findIndex((x) => x.key === k)).filter((i) => i >= 0);
+  const total = p.data.formula.leadtimes.find((l) => l.total);
+  const smallRate = p.data.formula.smallRate ?? 5;
+  const groups = groupBy(rows, (r) => {
+    const steps = patternOf(seqOf(r.c), s);
+    return steps.length ? steps.join(' → ') : NO_STEP;
+  });
+  const make = (label: string, rs: Row[]) => {
+    if (rs.length < minCellSize) return { label, suppressed: true as const };
+    const n = countStages(p, rs);
+    const ratios = cols.map((ci) => (p.fromIdx[ci] < 0 ? null : ratio(ctx, rs, ci, p.fromIdx[ci])));
+    const lt = total ? stats(rs.map((r) => daysBetween(r.c, total.from, total.to)).filter((v): v is number => v !== null)) : null;
+    return {
+      label,
+      suppressed: false as const,
+      count: rs.length,
+      counts: cols.map((i) => n[i]),
+      rates: ratios.map((x) => x?.rate ?? null),
+      nums: ratios.map((x) => x?.num ?? 0),
+      bases: ratios.map((x) => x?.den ?? 0),
+      states: STATE_ORDER.map((k) => rs.filter((r) => r.c.state === k).length),
+      days: lt ? lt.median : null,
+      daysN: lt ? lt.n : 0,
+    };
+  };
+  const list = [...groups.entries()].filter(([k]) => k !== NO_STEP).sort((a, b) => b[1].length - a[1].length);
+  return {
+    columns: cols.map((i) => ({ key: st[i].key, label: st[i].label })),
+    states: STATE_ORDER,
+    daysLabel: total?.label ?? '',
+    smallRate,
+    rows: list.slice(0, PROGRESS_TOP).map(([k, rs]) => make(k, rs)),
+    rest: list.length > PROGRESS_TOP ? list.slice(PROGRESS_TOP).reduce((n, [, rs]) => n + rs.length, 0) : 0,
+    none: groups.get(NO_STEP)?.length ?? 0,
+  };
+}
+
+const STATE_ORDER = ['選考中', '見送り', '辞退', '内定辞退', '内定承諾'];
+
+/** 2つの日付の間の日数（両方そろっていて、順番が逆でない人だけ） */
+function daysBetween(c: MidCandidate, from: string, to: string): number | null {
+  const a = dateRef(c, from);
+  const b = dateRef(c, to);
+  if (!a || !b) return null;
+  const d = dayDiff(a, b);
+  return d >= 0 ? d : null;
+}
+
+/** いちばん新しい動き（登録・応募・選考の日時・結果連絡）の日 */
+function lastActivity(c: MidCandidate): string {
+  let last = c.reg;
+  if (c.entry && c.entry > last) last = c.entry;
+  for (const s of Object.values(c.steps)) {
+    if (s?.d && s.d > last) last = s.d;
+    if (s?.n && s.n > last) last = s.n;
+  }
+  return last;
+}
+
+const STUCK_BANDS: [number, string][] = [
+  [7, '7日以内'],
+  [14, '8〜14日'],
+  [30, '15〜30日'],
+  [Infinity, '31日以上'],
+];
+const DIST_BANDS: [number, string][] = [
+  [14, '〜14日'],
+  [30, '15〜30日'],
+  [45, '31〜45日'],
+  [60, '46〜60日'],
+  [90, '61〜90日'],
+  [Infinity, '91日〜'],
+];
+const LT_GROUPS = [
+  { key: 'routeType', label: '経路の種類' },
+  { key: 'dept', label: '事業部' },
+  { key: 'cat', label: '求人カテゴリ' },
+  { key: 'pattern', label: '選考フローのパターン' },
+] as const;
+
+/**
+ * リードタイム（段階と段階の間にかかった日数）。中央値で示し、平均と人数も並べる（docs/kpi-rules.md：日数は暦日の中央値）。
+ * - 区間は計算式の leadtimes（両方の日付がそろっている人だけで計算）
+ * - 前年度（今年度を見ているときは同時期）と比べる
+ * - 登録月ごと（その月に登録した人が、どれだけかかったか）
+ * - 経路の種類・事業部・求人カテゴリ・選考フローのパターンごと
+ * - いま選考中の人が、最後の動きから何日止まっているか（滞留）
+ */
+export function midLeadtime(ctx: MidCtx) {
+  const { p, minCellSize } = ctx;
+  const { fy, base, cur, prev, isCurrent } = scope(ctx);
+  if (cur.length < minCellSize) return hidden(minCellSize);
+  const lts = p.data.formula.leadtimes;
+  const smallRate = p.data.formula.smallRate ?? 5;
+  const listOf = (rs: Row[], i: number) => rs.map((r) => daysBetween(r.c, lts[i].from, lts[i].to)).filter((v): v is number => v !== null);
+  const intervals = lts.map((l, i) => {
+    const c = stats(listOf(cur, i));
+    const b = stats(listOf(prev, i));
+    return { label: l.label, total: !!l.total, cur: c, prev: b, diff: c.median !== null && b.median !== null ? r1(c.median - b.median) : null };
+  });
+  const months = fyMonths(fy, p.data.formula.fiscalYearStartMonth).filter((m) => !isCurrent || m <= p.data.asOf.slice(0, 7));
+  const byMonthRows = groupBy(cur, (r) => r.month);
+  const byMonth = months.map((m) => {
+    const rs = byMonthRows.get(m) ?? [];
+    return { month: m, label: `${Number(m.slice(5))}月`, values: lts.map((_, i) => (rs.length && rs.length < minCellSize ? null : stats(listOf(rs, i)))) };
+  });
+  const flowSettings = ctx.settings?.flow ?? p.data.formula.flow ?? { counted: [], merge: [] };
+  const keyOf = (g: (typeof LT_GROUPS)[number]['key'], r: Row) => {
+    if (g === 'pattern') {
+      const steps = patternOf(seqOf(r.c), flowSettings);
+      return steps.length ? steps.join(' → ') : NO_STEP;
+    }
+    return r.dims[DIM_INDEX[g]];
+  };
+  const groups = LT_GROUPS.map((g) => ({
+    key: g.key,
+    label: g.label,
+    rows: [...groupBy(cur, (r) => keyOf(g.key, r)).entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 30)
+      .map(([name, rs]) => (rs.length < minCellSize ? { name, suppressed: true as const } : { name, suppressed: false as const, count: rs.length, values: lts.map((_, i) => stats(listOf(rs, i))) })),
+  }));
+  const totalIdx = lts.findIndex((l) => l.total);
+  const dist = totalIdx < 0 ? [] : DIST_BANDS.map(([, label]) => ({ label, count: 0 }));
+  if (totalIdx >= 0) for (const d of listOf(cur, totalIdx)) dist[DIST_BANDS.findIndex(([max]) => d <= max)].count++;
+  // 滞留：年度に関係なく、いま選考中の人（絞り込みは効かせる）。最後の動きからデータ基準日までの日数
+  const active = base.filter((r) => r.c.state === '選考中');
+  const stuckBy = groupBy(active, (r) => r.c.current || '（いまの段階が空欄）');
+  const stuck = {
+    bands: STUCK_BANDS.map(([, l]) => l),
+    rows: [...stuckBy.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .map(([name, rs]) => {
+        if (rs.length < minCellSize) return { name, suppressed: true as const };
+        const counts = STUCK_BANDS.map(() => 0);
+        for (const r of rs) counts[STUCK_BANDS.findIndex(([max]) => dayDiff(lastActivity(r.c), p.data.asOf) <= max)]++;
+        return { name, suppressed: false as const, count: rs.length, counts };
+      }),
+    total: active.length,
+    over14: active.filter((r) => dayDiff(lastActivity(r.c), p.data.asOf) > 14).length,
+  };
+  return {
+    suppressed: false,
+    fyLabel: fyLabel(fy),
+    prevLabel: isCurrent ? `${fyLabel(fy - 1)}同時期` : fyLabel(fy - 1),
+    asOf: p.data.asOf,
+    smallRate,
+    intervals,
+    byMonth,
+    groups,
+    dist,
+    totalLabel: totalIdx >= 0 ? lts[totalIdx].label : '',
+    stuck,
   };
 }
 
 export const MID_METRICS: Record<string, (ctx: MidCtx) => unknown> = {
   midFlow,
+  midLeadtime,
   midEducation,
   midOptions,
   midOverview,

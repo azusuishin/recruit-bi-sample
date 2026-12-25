@@ -6,15 +6,28 @@ import CountUp from '../CountUp';
 import { BudgetEditor, type StageOption, TargetEditor } from './PlanEditor';
 import type { Budget, BudgetLine, Education, EduRow, Channel, Hidden, Job, List, Monthly, MonthRow, Overview, Person, Tally, Target } from './types';
 
-const INK = '#17181C';
-const TEAL = '#0F766E';
-const CORAL = '#E5502B';
-const MUTED = '#6B675E';
-const SAND = '#DCD3C0';
-const PIE = ['#0F766E', '#E5502B', '#2F6FB2', '#C99A2E', '#7A5BA8', '#5E8C61', '#B9B3A6', '#A0522D', '#3C8DA8', '#D07A9A', '#6B675E', '#8FB3A9'];
+// 色は「採用BI デザインの決まり」に合わせる（青と青緑の2系統。差し色は意味があるときだけ：良い＝緑、注意＝橙）
+const INK = '#111827';
+/** 主要な系列（今年度・積み上げなど） */
+const TEAL = '#1A4A9C';
+/** 注意（前年より下がった・目標に届かない・予算超過） */
+const CORAL = '#C2410C';
+const MUTED = '#5B6474';
+/** 比べる側（前年度）・薄い系列 */
+const SAND = '#C9D1DC';
+const GOOD = '#15803D';
+const AXIS = '#CFD6DF';
+const GRID = '#EEF1F5';
+/**
+ * 系列が多いとき（経路・媒体など）の色。新卒DNTのすりあわせで「同系色だと見分けにくい」とあったため、
+ * 青と青緑の系統の中で、隣どうしの明るさと色みが大きく変わる順に並べる
+ */
+const PIE = ['#1A4A9C', '#0FA39A', '#7DB7E8', '#0B2F6E', '#8FD8CE', '#B8C0CC', '#3E7BD6', '#0B6E68', '#C7DEF5', '#5B6474', '#5FC7BD', '#DDE2E9'];
 
 const num = (n: number) => n.toLocaleString('ja-JP');
 const pct = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? '—' : `${v.toFixed(d)}%`);
+/** 率の内訳（マウスを乗せると出る）。割り方によって、表の人数どうしの割り算とは合わないことがあるため */
+const frac = (a: number | undefined, b: number | undefined) => (b ? `${num(a ?? 0)}人 ÷ ${num(b)}人` : '割る人数が0人');
 const pt = (v: number | null) => (v === null ? '' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}pt`);
 const yen = (v: number | null) => (v === null ? '—' : `¥${num(v)}`);
 const man = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}億円` : `${num(Math.round(v))}万円`);
@@ -89,14 +102,14 @@ function Delta({ v, unit = 'pt', good = 'up' }: { v: number | null; unit?: 'pt' 
   if (v === null || Number.isNaN(v)) return null;
   const ok = good === 'up' ? v >= 0 : v <= 0;
   const text = unit === 'pt' ? pt(v) : `${v >= 0 ? '+' : '−'}${num(Math.abs(Math.round(v)))}${unit}`;
-  return <span style={{ color: ok ? TEAL : CORAL, fontWeight: 700 }}>{text}</span>;
+  return <span style={{ color: ok ? GOOD : CORAL, fontWeight: 700 }}>{text}</span>;
 }
 
-/** 率の色：全体より高いと青緑、半分未満は朱、件数が少ないと灰色 */
+/** 率の色：全体より高いと青緑、半分未満は橙、件数が少ないと灰色 */
 function rateTone(rate: number | null, all: number | null, n: number, small: number) {
   if (rate === null) return { color: MUTED };
-  if (n < small) return { color: '#B9B3A6' };
-  if (all !== null && rate >= all) return { color: TEAL, fontWeight: 700 };
+  if (n < small) return { color: '#8A93A3' };
+  if (all !== null && rate >= all) return { color: '#0F766E', fontWeight: 700 };
   if (all !== null && rate < all / 2) return { color: CORAL, fontWeight: 700 };
   return { color: INK };
 }
@@ -104,6 +117,7 @@ function rateTone(rate: number | null, all: number | null, n: number, small: num
 /* =================== 全体 =================== */
 export function OverviewPage({ q, onError }: Props) {
   const d = useMetric<Overview | Hidden>('midOverview', q, onError);
+  const [hiddenStages, setHiddenStages] = useHiddenStages();
   if (!d) return <Skel h={600} />;
   if (d.suppressed) return <HiddenNote d={d} />;
   const worst = d.flow.find((s) => s.key === d.worst);
@@ -115,8 +129,8 @@ export function OverviewPage({ q, onError }: Props) {
     grid: { left: 44, right: 8, top: 30, bottom: 24 },
     legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: MUTED, fontSize: 11 } },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: d.trends.months, axisTick: { show: false }, axisLine: { lineStyle: { color: '#CFC8B8' } }, axisLabel: { color: MUTED } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#EFEBE3' } }, axisLabel: { color: MUTED } },
+    xAxis: { type: 'category', data: d.trends.months, axisTick: { show: false }, axisLine: { lineStyle: { color: AXIS } }, axisLabel: { color: MUTED } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: GRID } }, axisLabel: { color: MUTED } },
     series: [
       { name: d.prevLabel, type: 'bar', data: s.prev, itemStyle: { color: SAND, borderRadius: [2, 2, 0, 0] }, barGap: '8%' },
       { name: d.fyLabel, type: 'bar', data: s.cur, itemStyle: { color: TEAL, borderRadius: [2, 2, 0, 0] } },
@@ -147,11 +161,14 @@ export function OverviewPage({ q, onError }: Props) {
       <Card
         title={`選考の流れ — ${d.fyLabel}と${prevWord}`}
         aside={
-          <div className="mid-legend">
-            <i style={{ background: TEAL }} />
-            {d.fyLabel}
-            <i className="tick" />
-            {prevWord}
+          <div className="mid-ctrls">
+            <div className="mid-legend">
+              <i style={{ background: TEAL }} />
+              {d.fyLabel}
+              <i className="tick" />
+              {prevWord}
+            </div>
+            <StagePicker stages={d.flow} hidden={hiddenStages} onChange={setHiddenStages} />
           </div>
         }
       >
@@ -164,7 +181,7 @@ export function OverviewPage({ q, onError }: Props) {
             <span role="columnheader">前年度の率</span>
             <span role="columnheader">差</span>
           </div>
-          {d.flow.map((s) => (
+          {d.flow.filter((s) => !hiddenStages.includes(s.key)).map((s) => (
             <div className="mid-flow-row" role="row" key={s.key}>
               <span role="cell" className="mid-flow-label">
                 {s.label}
@@ -177,8 +194,11 @@ export function OverviewPage({ q, onError }: Props) {
               <span role="cell" className="n strong">
                 <CountUp value={s.count} />
               </span>
-              <span role="cell" className="n">{pct(s.rate)}</span>
-              <span role="cell" className="n muted">{pct(s.prevRate)}</span>
+              <span role="cell" className="n" title={s.from && frac(s.num, s.den)}>
+                {pct(s.rate)}
+                {s.from && <small className="mid-frac">{num(s.num)}÷{num(s.den)}</small>}
+              </span>
+              <span role="cell" className="n muted" title={s.from && frac(s.prevNum, s.prevDen)}>{pct(s.prevRate)}</span>
               <span role="cell" className="n">
                 {s.key === d.worst ? <em className="mid-worst">{pt(s.diff)}</em> : <Delta v={s.diff} />}
               </span>
@@ -186,7 +206,7 @@ export function OverviewPage({ q, onError }: Props) {
           ))}
         </div>
         <p className="mid-note pad">
-          通過率は1つ前の段階からの割合。最終面接は、2次面接を行わない求人もあるため1次通過からの割合（最終面接の予約率）です。内定には、最終面接を受けずに内定した{d.noFinal}人を含みます。
+          通過率は1つ前の段階からの割合で、小さい数字は割り算の中身（人数）です。待っている人を外すため、左の人数どうしの割り算とは合わないことがあります。最終面接は、2次面接を行わない求人もあるため1次通過からの割合（最終面接の予約率）です。内定には、最終面接を受けずに内定した{d.noFinal}人を含みます。
         </p>
       </Card>
 
@@ -210,6 +230,58 @@ export function OverviewPage({ q, onError }: Props) {
         </Card>
       </div>
     </>
+  );
+}
+
+/**
+ * 表示する段階を選ぶ（新卒DNTの「表示したい指標を選べる」にそろえる）。表示だけを変え、数え方・通過率は変えない。
+ * 選んだ内容は、このブラウザにだけ覚えておく（読めない環境では毎回すべて表示）
+ */
+const STAGE_KEY = 'mid-hidden-stages';
+function useHiddenStages(): [string[], (v: string[]) => void] {
+  const [v, setV] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(STAGE_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const set = (next: string[]) => {
+    setV(next);
+    try {
+      localStorage.setItem(STAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* 覚えられなくても表示は変える */
+    }
+  };
+  return [v, set];
+}
+
+function StagePicker(p: { stages: { key: string; label: string }[]; hidden: string[]; onChange: (v: string[]) => void }) {
+  const shown = p.stages.length - p.stages.filter((s) => p.hidden.includes(s.key)).length;
+  return (
+    <details className="mid-pick">
+      <summary>
+        表示する段階（{shown}/{p.stages.length}）
+      </summary>
+      <div className="mid-pick-body">
+        {p.stages.map((s) => (
+          <label key={s.key}>
+            <input
+              type="checkbox"
+              checked={!p.hidden.includes(s.key)}
+              onChange={(e) => p.onChange(e.target.checked ? p.hidden.filter((k) => k !== s.key) : [...p.hidden, s.key])}
+            />
+            {s.label}
+          </label>
+        ))}
+        <button className="flow-link" onClick={() => p.onChange([])} disabled={!p.hidden.length}>
+          すべて表示
+        </button>
+        <span className="mid-note">表示だけを変えます。通過率は計算式の段階からのままです</span>
+      </div>
+    </details>
   );
 }
 
@@ -241,14 +313,14 @@ export function ChannelPage({ q, onError }: Props) {
     if (sort === 'group') return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || v(b, 'entry') - v(a, 'entry');
     return v(b, sort) - v(a, sort);
   });
-  const rateCell = (x: { suppressed: false; rate: number | null; entry: number }) => (
-    <td className="n" style={rateTone(x.rate, all, x.entry, d.smallRate * 10)}>
+  const rateCell = (x: { suppressed: false; rate: number | null; num: number; den: number }) => (
+    <td className="n" title={frac(x.num, x.den)} style={rateTone(x.rate, all, x.den, d.smallRate * 10)}>
       {pct(x.rate, 2)}
     </td>
   );
   return (
     <>
-      <Card title="経路の種類ごと" note={`棒は全体に占める割合（エントリーと内定）。エントリー→内定は全体（${pct(all, 2)}）より高いと青緑、半分未満は朱`} flush>
+      <Card title="経路の種類ごと" note={`棒は全体に占める割合（エントリーと内定）。エントリー→内定は全体（${pct(all, 2)}）より高いと青緑、半分未満は橙`} flush>
         <div className="mid-scroll">
           <table className="mid-t">
             <thead>
@@ -284,7 +356,7 @@ export function ChannelPage({ q, onError }: Props) {
                       <span className="mini-bar" style={{ width: `${Math.max(2, (r.offer / tO) * 100)}%` }} />
                       <small>{pct((r.offer / tO) * 100, 0)}</small>
                     </td>
-                    <td className="n">{pct(r.acceptRate, 0)}</td>
+                    <td className="n" title={frac(r.acceptNum, r.acceptDen)}>{pct(r.acceptRate, 0)}</td>
                     <td className="n strong">{num(r.accept)}</td>
                   </tr>
                 ),
@@ -346,7 +418,7 @@ export function ChannelPage({ q, onError }: Props) {
                       <td className="n">{num(r.entry)}</td>
                       {rateCell(r)}
                       <td className="n">{num(r.offer)}</td>
-                      <td className="n">{pct(r.acceptRate, 0)}</td>
+                      <td className="n" title={frac(r.acceptNum, r.acceptDen)}>{pct(r.acceptRate, 0)}</td>
                       <td className="n strong">{num(r.accept)}</td>
                     </>
                   )}
@@ -370,7 +442,7 @@ export function JobPage({ q, onError }: Props) {
   let lastDept = '';
   return (
     <>
-      <Card title="求人カテゴリごと" note={`エントリーの多い順。エントリー→内定は全体（${pct(d.totalRate, 2)}）より高いと青緑、半分未満は朱`} flush>
+      <Card title="求人カテゴリごと" note={`エントリーの多い順。エントリー→内定は全体（${pct(d.totalRate, 2)}）より高いと青緑、半分未満は橙`} flush>
         <div className="mid-scroll">
           <table className="mid-t">
             <thead>
@@ -396,7 +468,7 @@ export function JobPage({ q, onError }: Props) {
                     <td className="bar-col">
                       <span className="mini-bar sand" style={{ width: `${(c.entry / maxEntry) * 100}%` }} />
                     </td>
-                    <td className="n" style={rateTone(c.rate, d.totalRate, c.entry, 50)}>
+                    <td className="n" title={frac(c.num, c.den)} style={rateTone(c.rate, d.totalRate, c.den, 50)}>
                       {pct(c.rate, 2)}
                     </td>
                     <td className="n strong">{num(c.offer)}</td>
@@ -436,7 +508,7 @@ export function JobPage({ q, onError }: Props) {
                         const ratio = i === 0 || !shareAll[i] ? 0 : Math.min(2, share / shareAll[i]);
                         const a = i === 0 ? 0 : Math.max(0, (ratio - 0.6) / 1.4);
                         return (
-                          <td key={i} className="n" style={{ background: `rgba(15,118,110,${(a * 0.55).toFixed(3)})`, color: a > 0.6 ? '#fff' : INK }}>
+                          <td key={i} className="n" style={{ background: `rgba(15,163,154,${(a * 0.4).toFixed(3)})`, color: INK }}>
                             {num(v)}
                           </td>
                         );
@@ -468,13 +540,13 @@ export function MonthlyPage({ q, onError }: Props) {
   if (!d) return <Skel h={600} />;
   if (d.suppressed) return <HiddenNote d={d} />;
   const rows = d.rows.filter((r): r is MonthRow => !r.suppressed);
-  const dropColors = [SAND, '#C99A2E', CORAL];
+  const dropColors = ['#B8C0CC', '#7DB7E8', '#1A4A9C'];
   const option: EChartsOption = {
     grid: { left: 40, right: 8, top: 34, bottom: 24 },
     legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: MUTED, fontSize: 11 } },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: d.rows.map((r) => r.label), axisTick: { show: false }, axisLabel: { color: MUTED }, axisLine: { lineStyle: { color: '#CFC8B8' } } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#EFEBE3' } }, axisLabel: { color: MUTED } },
+    xAxis: { type: 'category', data: d.rows.map((r) => r.label), axisTick: { show: false }, axisLabel: { color: MUTED }, axisLine: { lineStyle: { color: AXIS } } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: GRID } }, axisLabel: { color: MUTED } },
     series: d.drops.map((name, i) => ({
       name,
       type: 'bar',
@@ -484,39 +556,12 @@ export function MonthlyPage({ q, onError }: Props) {
       barWidth: '55%',
     })),
   };
-  const lts = d.leadtimes.filter((l) => !l.total);
-  const ltMax = Math.max(...lts.map((l) => l.median ?? 0), 1);
-  const total = d.leadtimes.find((l) => l.total);
   const t = d.total.suppressed ? null : d.total;
   return (
     <>
-      <div className="mid-grid2">
-        <Card title="離脱の内訳（登録月ごと）" note="見送り・選考辞退・内定辞退の人数">
-          <Chart option={option} height={260} label="登録月ごとの離脱の内訳" />
-        </Card>
-        <Card title="かかっている日数" note="中央値（カッコ内は平均）。両方の日付がある人だけで計算">
-          <div className="mid-lt">
-            {lts.map((l) => (
-              <div key={l.label} className="mid-lt-row">
-                <span>{l.label}</span>
-                <span className="mid-lt-bar">
-                  <i style={{ width: `${((l.median ?? 0) / ltMax) * 100}%` }} />
-                </span>
-                <span className="n">
-                  {days(l.median)} <small>({days(l.avg)})</small>
-                </span>
-              </div>
-            ))}
-            {total && (
-              <div className="mid-lt-total">
-                <span>{total.label}</span>
-                <span className="n big">{days(total.median)}</span>
-                <span className="mid-note">平均 {days(total.avg)}・{num(total.n)}人</span>
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
+      <Card title="離脱の内訳（登録月ごと）" note="見送り・選考辞退・内定辞退の人数。段階の間の日数は「リードタイム」のページにあります">
+        <Chart option={option} height={260} label="登録月ごとの離脱の内訳" />
+      </Card>
 
       <Card title="登録月ごとの人数と通過率" note="人数の下は通過率（1つ前の段階から。最終面接は1次通過から）" flush>
         <div className="mid-scroll">
@@ -538,7 +583,7 @@ export function MonthlyPage({ q, onError }: Props) {
                   {r.counts.map((c, i) => (
                     <td key={i} className="n">
                       {num(c)}
-                      {i > 0 && <small>{pct(r.rates[i])}</small>}
+                      {i > 0 && <small title={frac(r.nums[i], r.bases[i])} style={r.bases[i] < 5 ? { color: '#8A93A3' } : undefined}>{pct(r.rates[i])}</small>}
                     </td>
                   ))}
                   <td className="n">{num(r.drops.reduce((a, b) => a + b, 0))}</td>
@@ -562,20 +607,20 @@ export function PersonPage({ q, onError }: Props) {
   const val = (r: Person['rows'][number]) => {
     if (r.suppressed) return -1;
     if (sort === 'n') return r.first.n;
-    if (sort === 'rate') return r.first.n >= d.smallRate ? (r.first.rate ?? -1) : -1;
-    if (sort === 'offerRate') return r.first.n >= d.smallRate ? (r.offerRate ?? -1) : -1;
+    if (sort === 'rate') return r.first.den >= d.smallRate ? (r.first.rate ?? -1) : -1;
+    if (sort === 'offerRate') return r.offerDen >= d.smallRate ? (r.offerRate ?? -1) : -1;
     return r.final.n;
   };
   const rows = [...d.rows].sort((a, b) => val(b) - val(a));
-  const rate = (v: number | null, n: number) => <td className="n" style={{ color: n < d.smallRate ? '#B9B3A6' : INK, fontWeight: n < d.smallRate ? 400 : 700 }}>{n ? pct(v) : '—'}</td>;
+  const rate = (v: number | null, a: number, n: number) => <td className="n" title={frac(a, n)} style={{ color: n < d.smallRate ? '#8A93A3' : INK, fontWeight: n < d.smallRate ? 400 : 700 }}>{n ? pct(v) : '—'}</td>;
   const t = (x: Tally) => [x.n, x.wait, x.pass, x.fail, x.decline];
   return (
     <>
       <div className="mid-defs">
         <span><b>設定数</b>：面接が予約された数</span>
-        <span><b>通過率</b>：通過 ÷ 設定数</span>
+        <span><b>通過率</b>：通過 ÷ 設定数（割る人は上の「率の割り方」で変わります）</span>
         <span><b>内定</b>：その面接官の1次面接を受け、内定した人数</span>
-        <span><b>内定者出現率</b>：内定 ÷ 1次面接の設定数</span>
+        <span><b>内定者出現率</b>：内定 ÷ 1次面接の設定数（同上）</span>
       </div>
       <Card
         title="面接官ごとの1次面接・最終面接"
@@ -631,13 +676,13 @@ export function PersonPage({ q, onError }: Props) {
                         {r.first.n ? num(v) : '—'}
                       </td>
                     ))}
-                    {rate(r.first.rate, r.first.n)}
+                    {rate(r.first.rate, r.first.num, r.first.den)}
                     <td className="n">{r.first.n ? num(r.offer) : '—'}</td>
-                    {rate(r.offerRate, r.first.n)}
+                    {rate(r.offerRate, r.offerNum, r.offerDen)}
                     <td className="n strong">{r.final.n ? num(r.final.n) : '—'}</td>
                     <td className="n">{r.final.n ? num(r.final.pass) : '—'}</td>
                     <td className="n">{r.final.n ? num(r.final.decline) : '—'}</td>
-                    {rate(r.final.rate, r.final.n)}
+                    {rate(r.final.rate, r.final.num, r.final.den)}
                   </tr>
                 ),
               )}
@@ -645,7 +690,7 @@ export function PersonPage({ q, onError }: Props) {
           </table>
         </div>
         <p className="mid-note pad">
-          設定数が{d.smallRate}件未満の率は灰色です（少ない件数で率がぶれやすいため）。期間内に面接があれば、いまは担当していない面接官も出します。
+          割る人数が{d.smallRate}人未満の率は灰色です（少ない件数で率がぶれやすいため）。期間内に面接があれば、いまは担当していない面接官も出します。
           {d.unassigned > 0 && ` 面接官が入っていない1次面接：${num(d.unassigned)}件`}
         </p>
       </Card>
@@ -756,11 +801,11 @@ export function TargetPage({ q, onError, filtered, edit }: Props & { filtered: b
     grid: { left: 36, right: 12, top: 30, bottom: 24 },
     legend: { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: MUTED, fontSize: 11 } },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: d.cumulative.map((c) => c.month), boundaryGap: false, axisTick: { show: false }, axisLabel: { color: MUTED }, axisLine: { lineStyle: { color: '#CFC8B8' } } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#EFEBE3' } }, axisLabel: { color: MUTED } },
+    xAxis: { type: 'category', data: d.cumulative.map((c) => c.month), boundaryGap: false, axisTick: { show: false }, axisLabel: { color: MUTED }, axisLine: { lineStyle: { color: AXIS } } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: GRID } }, axisLabel: { color: MUTED } },
     series: [
-      { name: '目標（均等に配った場合）', type: 'line', data: d.cumulative.map((c) => c.target), symbol: 'none', lineStyle: { color: '#8E897E', type: 'dashed', width: 1.5 }, itemStyle: { color: '#8E897E' } },
-      { name: '内定承諾（積み上げ）', type: 'line', data: d.cumulative.map((c) => c.actual), symbolSize: 6, lineStyle: { color: TEAL, width: 3 }, itemStyle: { color: TEAL }, areaStyle: { color: 'rgba(15,118,110,0.10)' } },
+      { name: '目標（均等に配った場合）', type: 'line', data: d.cumulative.map((c) => c.target), symbol: 'none', lineStyle: { color: '#8A93A3', type: 'dashed', width: 1.5 }, itemStyle: { color: '#8A93A3' } },
+      { name: '内定承諾（積み上げ）', type: 'line', data: d.cumulative.map((c) => c.actual), symbolSize: 6, lineStyle: { color: TEAL, width: 3 }, itemStyle: { color: TEAL }, areaStyle: { color: 'rgba(26,74,156,0.08)' } },
     ],
   };
   const behind = o.accepted < o.pace;
@@ -784,11 +829,11 @@ export function TargetPage({ q, onError, filtered, edit }: Props & { filtered: b
           <Kpi label="内定承諾" value={num(o.accepted)} unit="人" sub={<>達成率 {pct(o.achievement)}</>} />
           <Kpi label="いまの時点の目安" value={o.pace.toFixed(1)} unit="人" sub={`目標 × 年度の経過（${pct(d.elapsed, 0)}）`} />
           <Kpi label="見込み" value={num(o.forecast)} unit="人" sub="選考中の人が前年度と同じ率で進んだ場合" />
-          <Kpi label="足りない人数" value={num(o.shortage)} unit="人" sub={<span style={{ color: o.shortage ? CORAL : TEAL, fontWeight: 700 }}>{o.shortage ? '目標 − 見込み' : '見込みで目標に届きます'}</span>} />
+          <Kpi label="足りない人数" value={num(o.shortage)} unit="人" sub={<span style={{ color: o.shortage ? CORAL : GOOD, fontWeight: 700 }}>{o.shortage ? '目標 − 見込み' : '見込みで目標に届きます'}</span>} />
         </div>
       </div>
 
-      <div className="mid-grid2">
+      <div className="mid-grid2 stack">
         <Card title="事業部ごとの進捗" note="棒は達成率、縦の線はいまの時点の目安" flush>
           <div className="mid-scroll">
             <table className="mid-t">
@@ -823,7 +868,7 @@ export function TargetPage({ q, onError, filtered, edit }: Props & { filtered: b
                         <small>{pct(r.achievement, 0)}</small>
                       </td>
                       <td className="n">{num(r.forecast)}</td>
-                      <td className="n" style={{ color: r.shortage ? CORAL : TEAL, fontWeight: 700 }}>
+                      <td className="n" style={{ color: r.shortage ? CORAL : GOOD, fontWeight: 700 }}>
                         {r.shortage ? `${num(r.shortage)}人` : '0'}
                       </td>
                     </tr>
@@ -1016,7 +1061,7 @@ export function BudgetPage({ q, onError, filtered, edit }: Props & { filtered: b
 
       <Card
         title={axis === 'media' ? (level === 'minor' ? '媒体別の単価' : '大項目別の単価') : '経路の種類別の単価'}
-        note="単価は「費用 ÷ その段階まで進んだ人数」。目標単価を超えたものは朱色。見出しを押すと並び替えます"
+        note="単価は「費用 ÷ その段階まで進んだ人数」。目標単価を超えたものは橙色。見出しを押すと並び替えます"
         flush
         aside={
           <div className="mid-ctrls">
@@ -1146,7 +1191,7 @@ export function EducationPage({ q, onError }: Props) {
                     <td className="bar-col">
                       <span className="mini-bar sand" style={{ width: `${((r.counts![0] ?? 0) / max) * 100}%` }} />
                     </td>
-                    <td className="n" style={rateTone(r.rate ?? null, all, r.counts![0], 50)}>
+                    <td className="n" title={frac(r.num, r.den)} style={rateTone(r.rate ?? null, all, r.den ?? 0, 50)}>
                       {pct(r.rate, 2)}
                     </td>
                   </tr>
@@ -1179,8 +1224,11 @@ export function EducationPage({ q, onError }: Props) {
           偏差値表に無い学校が {num(cov.missingSchools)}校あります。表に足して取り込み直すと、ここに入ります。学校名の無い人：{num(cov.total - cov.withSchool)}人。
         </p>
       </div>
-      {table('偏差値帯ごとの歩留まり', `エントリー→内定は全体（${pct(all, 2)}）より高いと青緑、半分未満は朱`, d.byBand)}
+      {table('偏差値帯ごとの歩留まり', `エントリー→内定は全体（${pct(all, 2)}）より高いと青緑、半分未満は橙`, d.byBand)}
       {table('大学群ごとの歩留まり', '人数の多い順', d.byGroup)}
     </>
   );
 }
+
+// 中途の型のほかの画面（リードタイム・パターンごとの進み方）でも使う部品
+export { AXIS, Card, CORAL, days, Delta, GOOD, GRID, HiddenNote, INK, MUTED, num, pct, PIE, SAND, Seg, Skel, TEAL, useMetric };
