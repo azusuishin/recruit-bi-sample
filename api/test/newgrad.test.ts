@@ -95,6 +95,12 @@ test('同じ人は1人。いちばん先まで進んだ求人で数え、職種�
   assert.deepEqual(run('ngMonthly', rows, { kind: 'main' }).groups.map((g: any) => [g.key, g.counts[0]]), [['2026-10', 2], ['2026-11', 0], ['2026-12', 0]]);
 });
 
+test('エリア（都道府県）と大学群で絞り込める。空は「不明」', () => {
+  const rows = [row(doc, { pref: '東京都', univ: 'A群' }), row(doc, { pref: '北海道', univ: 'A群' }), row(doc)];
+  assert.equal(run('ngOverview', rows, { pref: '北海道', univ: 'A群' }).total, 1);
+  assert.deepEqual(run('ngStudents', rows).prefs.map((g: any) => g.key).at(-1), '不明');
+});
+
 test('イベント案内などの求人は母集団だけに数え、選考の率に入れない', () => {
   const rows = [row([...doc, { n: '内定' }], { pool: true, offer: { s: 'accept' } }), row(doc)];
   const o = run('ngOverview', rows, { stages: ['entry', 'docGuide', 'docPass', 'offer', 'accept'] });

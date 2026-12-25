@@ -61,6 +61,12 @@ const INTERVIEWERS: Record<string, [string, number][]> = {
 let seed2 = 7;
 const rnd2 = () => (seed2 = (seed2 * 48271) % 2147483647) / 2147483647;
 
+const PREFS: [string, number][] = [['東京都', 34], ['神奈川県', 14], ['埼玉県', 9], ['千葉県', 9], ['大阪府', 9], ['京都府', 6], ['福岡県', 5], ['愛知県', 5], ['北海道', 5], ['宮城県', 4]];
+const prefOf = () => {
+  let v = rnd2() * PREFS.reduce((a, x) => a + x[1], 0);
+  return (PREFS.find(([, w]) => (v -= w) <= 0) ?? PREFS[0])[0];
+};
+
 let school = 0;
 const SCHOOLS = Object.fromEntries(UNIVS.map((u) => [u.group, Array.from({ length: u.n }, () => `架空${String(++school).padStart(2, '0')}大学`)]));
 
@@ -125,6 +131,10 @@ for (let i = 1; i <= 1040; i++) rows.push(build(i));
 // インターンのあと本選考に進んだ人、同じ人が2つの求人に応募した人（どちらも1人と数える）
 for (const r of rows.filter((x) => x.kind === 'intern').slice(0, 14)) rows.push({ ...build(0), p: r.p, kind: 'main', pool: undefined, school: r.school, univ: r.univ });
 for (const r of rows.filter((x) => x.kind === 'main' && !x.pool).slice(0, 18)) rows.push({ ...build(0), p: r.p, kind: 'main', pool: undefined, school: r.school, univ: r.univ });
+
+for (const r of rows) if (rnd2() > 0.04) r.pref = prefOf();
+// 同じ人の行は、同じ都道府県にそろえる
+for (const r of rows) r.pref = rows.find((x) => x.p === r.p)!.pref;
 
 const out: Omit<NgData, 'formula'> = { asOf: AS_OF, sample: true, routes: Object.fromEntries(ROUTES.map((r) => [r.name, { big: r.big, mid: r.name }])), rows };
 writeFileSync('data/sample/donuts-28.json', JSON.stringify(out).replace(/\{"p":/g, '\n{"p":') + '\n');

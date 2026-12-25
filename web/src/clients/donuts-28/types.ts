@@ -72,4 +72,4 @@ export interface NgPersons {
   stages: { key: string; label: string; noName: number; rows: PersonLine[]; total: PersonLine }[];
 }
 export type NgJobs = NgTable & { areas: Group[] };
-export type NgStudents = NgTable & { schools: Group[]; schoolCount: number };
+export type NgStudents = NgTable & { prefs: Group[]; schools: Group[]; schoolCount: number };

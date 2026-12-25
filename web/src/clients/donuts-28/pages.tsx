@@ -293,6 +293,9 @@ export function StudentsPage({ q, opts, onError }: PageProps) {
       <Section title="大学群ごとの人数と歩留まり">
         <StageTables first="大学群" stages={d.stages} groups={d.groups} total={d.total} small={opts.smallRate} />
       </Section>
+      <Section title="エリア（都道府県）ごとの人数と歩留まり">
+        <StageTables first="都道府県" stages={d.stages} groups={d.prefs} total={d.total} small={opts.smallRate} />
+      </Section>
       <Section title={d.schoolCount > d.schools.length ? `学校ごと（人数の多い${d.schools.length}校／${d.schoolCount}校）` : '学校ごと'}>
         <StageTables first="学校名" stages={d.stages} groups={d.schools} total={d.total} small={opts.smallRate} />
       </Section>

@@ -37,6 +37,8 @@ export interface NgRow {
   entry?: string;
   /** 経路名（紹介会社の担当者名は取り込みで外す） */
   route: string;
+  /** 現住所の都道府県だけ（それより細かい住所は持たない） */
+  pref?: string;
   school?: string;
   univ?: string;
   steps: NgStep[];
@@ -294,6 +296,7 @@ export const DIMS = [
   { key: 'routeBig', label: '経路（大分類）', get: (p: NgPerson) => p.routeBig },
   { key: 'route', label: '経路', get: (p: NgPerson) => p.routeMid },
   { key: 'entryMonth', label: 'エントリー月', get: (p: NgPerson) => p.entryMonth },
+  { key: 'pref', label: '都道府県', get: (p: NgPerson) => p.row.pref ?? '不明' },
   { key: 'univ', label: '大学群', get: (p: NgPerson) => p.row.univ ?? '不明' },
   { key: 'school', label: '学校名', get: (p: NgPerson) => p.row.school ?? '不明' },
   { key: 'end', label: 'いまの状態', get: (p: NgPerson) => p.end },
@@ -533,13 +536,14 @@ export const NG_METRICS: Record<string, (c: Ctx) => unknown> = {
     };
   },
 
-  /** 学生別：大学群ごとと、人数の多い学校 */
+  /** 学生別：大学群ごと・都道府県ごとと、人数の多い学校 */
   ngStudents: ({ p, q }) => {
     const people = select(p, q);
     const schools = [...groupBy(people, (x) => x.row.school ?? '不明')].sort(bySize);
     return {
       stages: stageInfo(q),
       groups: [...groupBy(people, (x) => x.row.univ ?? '不明')].sort(bySize).map(([k, l]) => ({ key: k, ...groupOf(k, l, q) })),
+      prefs: [...groupBy(people, (x) => x.row.pref ?? '不明')].sort(bySize).map(([k, l]) => ({ key: k, ...groupOf(k, l, q) })),
       schools: schools.slice(0, 20).map(([k, l]) => ({ key: k, ...groupOf(k, l, q) })),
       schoolCount: schools.length,
       total: groupOf('総計', people, q),
