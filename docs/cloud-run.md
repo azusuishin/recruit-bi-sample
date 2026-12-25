@@ -140,6 +140,11 @@ gcloud storage cp donuts-mid.json donuts-mid-fy*.json gs://az-bi-dnt-mid-private
 
 `main` に入ると自動で公開される。すぐ公開したいときは GitHub › Actions › 「Cloud Run 版の公開」› Run workflow（`main` を選ぶ）。数分で https://az-bi-dnt-mid.web.app （新卒は https://az-bi-dnt-new.web.app ）に出る。
 
+公開の最後に、ログインなしの問い合わせに API が401（ログインが必要）で答えるかを自動で確かめる。403のときは Cloud Run の入口で断られている。
+
+- 会社の Google Cloud には「社外の人に権限を渡せない」制限（`iam.allowedPolicyMemberDomains`）があるので、`--allow-unauthenticated` ではなく `--no-invoker-iam-check`（Cloud Run の入口の確認を切る）で公開する
+- 入口の確認を切っても、数字を返すのは、API がログインの証明を確かめた人だけ
+
 ## 会社を足すとき
 
 1. 上の1〜5を、新しいプロジェクトID（例：`az-bi-xxx`）で行う
