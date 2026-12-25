@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, hiramekiOf, latestJobType, normalizeJobType, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
+import { applyFilters, attendedByDate, classByCompany, hiramekiOf, latestJobType, normalizeJobType, parseFilters, prepare, progress, segments, type SelectionData } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -185,3 +185,71 @@ test('職種は 組み込みエンジニア(ソフト)・組み込みエンジ�
       ['組み込みエンジニア(ソフト)', '組み込みエンジニア(ハード)'],
     );
   }));
+
+test('面接の参加：開催日の翌日から「予約 − 不参加」で数える', () => {
+  const rule = { booked: ['1次面接予約'], absent: '1次面接不参加' };
+  const c = { milestones: { '1次面接予約': '2026-12-15' }, eventDates: { '1次面接予約': '2026-12-23' } };
+  assert.equal(attendedByDate(rule, c, '2026-12-22'), false, '開催前');
+  assert.equal(attendedByDate(rule, c, '2026-12-23'), false, '当日は予約のまま');
+  assert.equal(attendedByDate(rule, c, '2026-12-24'), true, '翌日は参加');
+  assert.equal(attendedByDate(rule, { ...c, milestones: { ...c.milestones, '1次面接不参加': '2026-12-23' } }, '2026-12-24'), false, '不参加');
+  assert.equal(attendedByDate(rule, { ...c, milestones: { ...c.milestones, '1次面接不参加': '2026-12-20' } }, '2026-12-24'), false, '開催前に不参加と付いた人も不参加');
+  const rebooked = { milestones: { '1次面接予約': '2026-12-18', '1次面接不参加': '2026-12-17' }, eventDates: { '1次面接予約': '2026-12-23' } };
+  assert.equal(attendedByDate(rule, rebooked, '2026-12-23'), false, '予約し直した面接の当日');
+  assert.equal(attendedByDate(rule, rebooked, '2026-12-24'), true, '不参加のあと予約し直して参加');
+  assert.equal(attendedByDate(rule, { milestones: c.milestones }, '2026-12-24'), false, '開催日が無い古いデータは今までどおり');
+  assert.equal(attendedByDate(rule, { milestones: {}, eventDates: c.eventDates }, '2026-12-24'), false, '予約に着いていない');
+
+  const final = { booked: ['オンライン最終面接予約', '対面最終面接予約'], absent: '最終面接不参加' };
+  const switched = { milestones: { オンライン最終面接予約: '2026-12-01', 対面最終面接予約: '2026-12-10' }, eventDates: { オンライン最終面接予約: '2026-12-12', 対面最終面接予約: '2026-12-25' } };
+  assert.equal(attendedByDate(final, switched, '2026-12-24'), false, '新しいほうの予約で見る');
+  assert.equal(attendedByDate(final, switched, '2026-12-26'), true);
+});
+
+test('面接の参加：開催日を過ぎた人は参加に入り、参加前からは外れる（本物の計算式ファイルで）', () => {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const c = {
+    ...base.candidates[0],
+    status: '1次面接予約',
+    selectionState: '選考中',
+    milestones: { エントリー: '2026-12-01', '1次面接予約': '2026-12-15' },
+    eventDates: { '1次面接予約': '2026-12-23' },
+  };
+  const at = (asOf: string) => {
+    const p = prepare({ ...base, asOf, candidates: [c] });
+    const r = progress({ p, rows: p.rows, minCellSize: 0 }) as any;
+    const n = (list: any[], key: string) => list.find((x) => x.key === key).count;
+    return [n(r.stages, 'first1Booked'), n(r.stages, 'first1Attended'), n(r.waiting, 'first1BeforeAttend')];
+  };
+  assert.deepEqual(at('2026-12-23'), [1, 0, 1], '当日：予約1・参加0・参加前1');
+  assert.deepEqual(at('2026-12-24'), [1, 1, 0], '翌日：予約1・参加1・参加前0');
+});
+
+test('初回エントリー分類：決まった7社は AZU人材紹介にする', () => {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const companies = base.formula.firstEntryClass?.companies;
+  for (const n of ['NaS株式会社', '株式会社ナイモノ', 'ヒトツメ株式会社', '株式会社シーマインドキャリア', '株式会社ローカルイノベーション', 'HumanCreation', '株式会社アクセスネクステージ'])
+    assert.equal(classByCompany(n, companies), 'AZU人材紹介', n);
+  assert.equal(classByCompany('ヒトツメ株式会社　', companies), 'AZU人材紹介', '空白が付いていてもよい');
+  assert.equal(classByCompany('（株）ナイモノ', companies), 'AZU人材紹介');
+  assert.equal(classByCompany('株式会社irodas', companies), undefined, '一覧に無い会社は今までどおり');
+  assert.equal(classByCompany('', companies), undefined);
+  const c = { ...base.candidates[0], firstEntryRoute: 'ヒトツメ株式会社', firstEntryClass: 'ゼネテック人材紹介' };
+  assert.equal(prepare({ ...base, candidates: [c] }).data.candidates[0].firstEntryClass, 'AZU人材紹介', '取り込み済みのデータも表示時に変わる');
+});
+
+test('セグメント分析：経路の内訳を足すと分類の人数になり、少人数の経路と分類は伏せる', () => {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const make = (cls: string, route: string, n: number) => Array.from({ length: n }, () => ({ ...base.candidates[0], firstEntryClass: cls, firstEntryRoute: route }));
+  const candidates = [...make('ゼネテック人材紹介', '架空紹介A', 8), ...make('ゼネテック人材紹介', '架空紹介B', 6), ...make('ゼネテック人材紹介', '', 2), ...make('その他', '架空経路', 3)];
+  const p = prepare({ ...base, candidates });
+
+  const open = segments({ p, rows: p.rows, minCellSize: 0 }) as any;
+  const g = open.byClass[0];
+  assert.deepEqual(g.routes.map((r: any) => [r.name, r.counts.entry]), [['架空紹介A', 8], ['架空紹介B', 6], ['（空欄）', 2]]);
+  for (const c of open.columns) assert.equal(g.routes.reduce((n: number, r: any) => n + r.counts[c.key], 0), g.counts[c.key], c.label);
+
+  const client = segments({ p, rows: p.rows, minCellSize: 5 }) as any;
+  assert.deepEqual(client.byClass[0].routes[2], { name: '（空欄）', suppressed: true }, '少人数の経路は人数を返さない');
+  assert.deepEqual(client.byClass[1], { name: 'その他', suppressed: true }, '少人数の分類は内訳も返さない');
+});

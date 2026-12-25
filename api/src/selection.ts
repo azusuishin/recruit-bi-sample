@@ -35,13 +35,17 @@ export interface Candidate {
   jobTypeHistory?: string[];
   /** 到達点の名前 → 到達日（YYYY-MM-DD） */
   milestones: Record<string, string>;
+  /** 面接の予約の名前（1次面接予約 など） → 面接の開催日（YYYY-MM-DD）。到達日（予約した日）とは別 */
+  eventDates?: Record<string, string>;
 }
 
 type Band = { label: string; min?: number; below?: number; missing?: boolean };
 
 export interface Formula {
   status: string;
-  stages: { key: string; label: string; reachedBy: string[] }[];
+  stages: { key: string; label: string; reachedBy: string[]; attended?: AttendedRule }[];
+  /** 初回エントリー分類のうち、会社名で決めるもの（分類 → 初回エントリー経路の会社名）。取り込み時の分類より優先する */
+  firstEntryClass?: { companies?: Record<string, string[]> };
   stopMilestones: string[];
   waiting: { key: string; label: string; kind: 'before' | 'info'; column: string; statuses: string[] }[];
   deviationBands: Band[];
@@ -51,6 +55,45 @@ export interface Formula {
   jobTypeKeywords?: JobTypeKeyword[];
   dev52?: { threshold: number };
   hirameki?: HiramekiRule;
+}
+
+/** 面接の「参加」を「予約 − 不参加」で数える決まり。開催日の翌日から参加として数える */
+export interface AttendedRule {
+  /** 予約の到達点（開催日も同じ名前で持つ） */
+  booked: string[];
+  /** 不参加の到達点 */
+  absent: string;
+}
+
+/**
+ * 面接に参加したものとして数えるか。
+ * 開催日がデータ基準日より前で、不参加が付いていなければ参加。当日はまだ予約のまま。
+ * 予約が複数あるとき（オンライン→対面など）は、一番新しい予約で見る。不参加のあとに予約し直した人は、新しい予約の開催日で見る。
+ */
+export function attendedByDate(rule: AttendedRule, c: Pick<Candidate, 'milestones' | 'eventDates'>, asOf: string): boolean {
+  const latest = rule.booked
+    .filter((b) => c.milestones[b])
+    .map((b) => ({ bookedAt: c.milestones[b], heldOn: c.eventDates?.[b] ?? '' }))
+    .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt) || b.heldOn.localeCompare(a.heldOn))[0];
+  if (!latest || !latest.heldOn || latest.heldOn >= asOf) return false;
+  const absentAt = c.milestones[rule.absent];
+  return !absentAt || latest.bookedAt > absentAt;
+}
+
+/** 会社名の書き方の揺れ（全角半角・空白・株式会社の有無・担当者名の括弧書き）をそろえる */
+const companyKey = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(/株式会社|\(株\)/g, '')
+    .replace(/\(.*$/, '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+
+/** 初回エントリー経路の会社名から分類を決める。一覧に無ければ undefined */
+export function classByCompany(route: string, companies: Record<string, string[]> | undefined): string | undefined {
+  const key = companyKey(route);
+  if (!key) return undefined;
+  return Object.entries(companies ?? {}).find(([, names]) => names.some((n) => companyKey(n) === key))?.[0];
 }
 
 export interface JobTypeKeyword {
@@ -172,6 +215,7 @@ export function prepare(data: SelectionData): Prepared {
   const candidates = data.candidates.map((c) => ({
     ...c,
     hirameki: rule ? hiramekiOf(rule, c.milestones) : c.hirameki,
+    firstEntryClass: classByCompany(c.firstEntryRoute, data.formula.firstEntryClass?.companies) ?? c.firstEntryClass,
     jobType: normalizeJobType(c.jobTypeHistory ? latestJobType(c.jobTypeHistory) : c.jobType, data.formula.jobTypeKeywords),
   }));
   const rows = candidates.map((c) => {
@@ -180,7 +224,7 @@ export function prepare(data: SelectionData): Prepared {
     let later = false;
     for (let i = stages.length - 1; i >= 0; i--) {
       const s = stages[i];
-      if (later || s.reachedBy.some((m) => c.milestones[m])) {
+      if (later || s.reachedBy.some((m) => c.milestones[m]) || (s.attended && attendedByDate(s.attended, c, data.asOf))) {
         reached.add(s.key);
         later = true;
       }
@@ -256,7 +300,8 @@ function funnelOf(p: Prepared, rows: Row[]) {
     label: w.label,
     kind: w.kind,
     column: w.column,
-    count: active.filter((r) => w.statuses.includes(r.c.status)).length,
+    // 「参加前」は、もう参加として数えた人（開催日を過ぎて合否待ちの人）を除く
+    count: active.filter((r) => w.statuses.includes(r.c.status) && !(w.kind === 'before' && r.reached.has(w.column))).length,
   }));
   return { total: rows.length, stages, waiting };
 }
@@ -304,13 +349,13 @@ export function entryTrend({ p, rows, minCellSize }: SelectionCtx) {
 
 const SEGMENT_KEYS = ['entry', 'seminarBooked', 'finalPassed', 'accepted'];
 
-/** セグメント分析：エントリー月別・初回エントリー分類別の主要段階と内定承諾率 */
+/** セグメント分析：エントリー月別・初回エントリー分類別（内訳は初回エントリー経路別）の主要段階と内定承諾率 */
 export function segments({ p, rows, minCellSize }: SelectionCtx) {
   if (rows.length < minCellSize) return hidden(minCellSize);
   const labels = p.data.formula.stages.filter((s) => SEGMENT_KEYS.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
-  const group = (keyOf: (r: Row) => string) => {
+  const group = (keyOf: (r: Row) => string, from: Row[] = rows) => {
     const m = new Map<string, Row[]>();
-    for (const r of rows) m.set(keyOf(r), [...(m.get(keyOf(r)) ?? []), r]);
+    for (const r of from) m.set(keyOf(r), [...(m.get(keyOf(r)) ?? []), r]);
     return [...m.entries()].map(([name, rs]) => {
       if (rs.length < minCellSize) return { name, suppressed: true as const };
       const counts = Object.fromEntries(labels.map((l) => [l.key, rs.filter((r) => r.reached.has(l.key)).length]));
@@ -318,11 +363,16 @@ export function segments({ p, rows, minCellSize }: SelectionCtx) {
     });
   };
   const entryOf = (r: { suppressed: boolean; counts?: Record<string, number> }) => (r.suppressed ? 0 : r.counts!.entry);
+  // 経路の内訳。人数が伏せられた分類には付けない（経路の並びから人数を推し量れないように）
+  const routesOf = (cls: string) =>
+    group((r) => dimValue(r, 'firstEntryRoute'), rows.filter((r) => r.c.firstEntryClass === cls)).sort((a, b) => entryOf(b) - entryOf(a) || a.name.localeCompare(b.name));
   return {
     suppressed: false,
     columns: labels,
     byMonth: group((r) => r.entryMonth).sort((a, b) => a.name.localeCompare(b.name)),
-    byClass: group((r) => r.c.firstEntryClass).sort((a, b) => entryOf(b) - entryOf(a)),
+    byClass: group((r) => r.c.firstEntryClass)
+      .sort((a, b) => entryOf(b) - entryOf(a))
+      .map((r) => (r.suppressed ? r : { ...r, routes: routesOf(r.name) })),
   };
 }
 
