@@ -7,19 +7,31 @@
 - ログインはFirebase Authenticationが受け持つ（Google・パスワードと同じ）。Cloudflareの入り口（`worker/`）とCloud Run版のAPIは、Firebaseの証明を確かめるだけなので変更は要らない
 - 通すのは、ユーザー管理の画面で追加したメールアドレス、または @ドメイン に一致した人だけ（`api/src/core.ts` の `resolveViewer`）
 - 自社担当として自動で通すのは、今まで通り自社ドメインの **Googleアカウントだけ**。Microsoftでログインしても自社担当にはならない
+- Microsoft側のアプリの登録画面（Entra管理センター）に入るには、Microsoftが必ず2段階の確認を求める（会社の設定では外せない）
 - 会社用のアカウント（Microsoft 365・Entra ID）だけを通す。個人用（outlook.com など）は、Microsoft側のアプリの登録で断る
 - Microsoftのメールアドレスは、会社が持ち主と確認していないドメインだと、他人になりすませることがある（nOAuth と呼ばれる弱点）。2023年6月以降に新しく登録したアプリは、Microsoftがそうしたメールアドレスを渡さないので、**アプリは必ず新しく登録する**（既存のアプリを流用しない）
 - FirebaseはMicrosoftのメールに「確認済み」の印を付けないことがあるため、Microsoftから届いたメールは確認済みとして扱う（`mailTrusted`）
 
+## 今の状態（2026年12月25日）
+
+| 対象 | 状態 |
+|---|---|
+| Microsoft側のアプリ | 登録済み。名前「採用BI ログイン」、アズライトの組織（azurite123.onmicrosoft.com）。アカウントの種類は「複数の Entra ID テナント」→「すべてのテナントを許可する」 |
+| ゼネテック用のFirebase（`azu-recruit-bi`） | 設定済み（Microsoft を有効化） |
+| DONUTS用のFirebase（`az-bi-dnt`） | 未設定。Cloud Run 版を公開するときに、下の手順5だけ行う（Microsoft側の戻り先URLは登録済み） |
+
+鍵（クライアントシークレット）の期限は2028年12月ごろ。正確な日付は Entra の「証明書とシークレット」で確かめる。
+
 ## 設定の手順（1回だけ）
 
-ゼネテック用のFirebaseと、DONUTS用（`az-bi-dnt`）のFirebaseの両方で行う。Microsoft側のアプリは1つでよい。
+ゼネテック用のFirebaseと、DONUTS用（`az-bi-dnt`）のFirebaseで行う。Microsoft側のアプリは1つでよい。新しい会社のURL（Firebaseのプロジェクト）を足すときは、手順1・2の戻り先URLの追加と、手順5を行う。
 
 1. **Firebaseで戻り先のURLを控える**：Firebaseコンソール →「Authentication」→「Sign-in method」→「新しいプロバイダを追加」→「Microsoft」。表示される「コールバックURL」（`https://<プロジェクト>.firebaseapp.com/__/auth/handler`）を、両方のプロジェクトで控える（まだ保存しない）
 2. **Microsoft側でアプリを登録する**：Microsoft Entra管理センター（https://entra.microsoft.com ）→「アプリの登録」→「新規登録」
    - 名前：採用BI ログイン
    - サポートされているアカウントの種類：「任意の組織ディレクトリ内のアカウント（任意の Microsoft Entra ID テナント - マルチテナント）」。**個人用Microsoftアカウントを含む方は選ばない**
-   - リダイレクトURI：「Web」に1で控えたURLを入れる。2つ目は登録後の「認証」画面で追加する
+   - 「複数の Entra ID テナント」を選ぶと「すべてのテナントを許可する」「特定のテナントのみを許可する（プレビュー）」が出る。「すべてのテナントを許可する」を選ぶ（見られる人はBIのユーザー管理の一覧で絞る）
+   - リダイレクトURI：「Web」に1で控えたURLを入れる。2つ目は登録後の「Authentication」画面の「リダイレクト URI の追加」→「Web」で追加する
    - 会社の持ち物として登録する（個人のアカウントで登録しない）
 3. **鍵を作る**：「証明書とシークレット」→「新しいクライアントシークレット」→ 有効期限は24か月。表示された「値」を控える（この画面でしか見られない）
 4. **IDを控える**：「概要」の「アプリケーション (クライアント) ID」
