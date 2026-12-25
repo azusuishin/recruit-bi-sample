@@ -258,3 +258,8 @@
 .mid .flow-preview { background: #f4f5f7; }
 .mid .flow-skel { background: linear-gradient(90deg, #e9edf2, #f4f5f7, #e9edf2); background-size: 200% 100%; }
 .mid-card-head > .mid-seg button { flex: none; }
+
+/* 率の割り方 */
+.mid-base { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mid-base select { font: inherit; font-size: 12px; width: 100%; height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 2px; background: #fff; color: var(--ink); }
+.mid-frac { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }

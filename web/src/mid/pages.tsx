@@ -26,6 +26,8 @@ const PIE = ['#1A4A9C', '#0FA39A', '#7DB7E8', '#0B2F6E', '#8FD8CE', '#B8C0CC', '
 
 const num = (n: number) => n.toLocaleString('ja-JP');
 const pct = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? '—' : `${v.toFixed(d)}%`);
+/** 率の内訳（マウスを乗せると出る）。割り方によって、表の人数どうしの割り算とは合わないことがあるため */
+const frac = (a: number | undefined, b: number | undefined) => (b ? `${num(a ?? 0)}人 ÷ ${num(b)}人` : '割る人数が0人');
 const pt = (v: number | null) => (v === null ? '' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}pt`);
 const yen = (v: number | null) => (v === null ? '—' : `¥${num(v)}`);
 const man = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(2)}億円` : `${num(Math.round(v))}万円`);
@@ -192,8 +194,11 @@ export function OverviewPage({ q, onError }: Props) {
               <span role="cell" className="n strong">
                 <CountUp value={s.count} />
               </span>
-              <span role="cell" className="n">{pct(s.rate)}</span>
-              <span role="cell" className="n muted">{pct(s.prevRate)}</span>
+              <span role="cell" className="n" title={s.from && frac(s.num, s.den)}>
+                {pct(s.rate)}
+                {s.from && <small className="mid-frac">{num(s.num)}÷{num(s.den)}</small>}
+              </span>
+              <span role="cell" className="n muted" title={s.from && frac(s.prevNum, s.prevDen)}>{pct(s.prevRate)}</span>
               <span role="cell" className="n">
                 {s.key === d.worst ? <em className="mid-worst">{pt(s.diff)}</em> : <Delta v={s.diff} />}
               </span>
@@ -201,7 +206,7 @@ export function OverviewPage({ q, onError }: Props) {
           ))}
         </div>
         <p className="mid-note pad">
-          通過率は1つ前の段階からの割合。最終面接は、2次面接を行わない求人もあるため1次通過からの割合（最終面接の予約率）です。内定には、最終面接を受けずに内定した{d.noFinal}人を含みます。
+          通過率は1つ前の段階からの割合で、小さい数字は割り算の中身（人数）です。待っている人を外すため、左の人数どうしの割り算とは合わないことがあります。最終面接は、2次面接を行わない求人もあるため1次通過からの割合（最終面接の予約率）です。内定には、最終面接を受けずに内定した{d.noFinal}人を含みます。
         </p>
       </Card>
 
@@ -308,8 +313,8 @@ export function ChannelPage({ q, onError }: Props) {
     if (sort === 'group') return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || v(b, 'entry') - v(a, 'entry');
     return v(b, sort) - v(a, sort);
   });
-  const rateCell = (x: { suppressed: false; rate: number | null; entry: number }) => (
-    <td className="n" style={rateTone(x.rate, all, x.entry, d.smallRate * 10)}>
+  const rateCell = (x: { suppressed: false; rate: number | null; num: number; den: number }) => (
+    <td className="n" title={frac(x.num, x.den)} style={rateTone(x.rate, all, x.den, d.smallRate * 10)}>
       {pct(x.rate, 2)}
     </td>
   );
@@ -351,7 +356,7 @@ export function ChannelPage({ q, onError }: Props) {
                       <span className="mini-bar" style={{ width: `${Math.max(2, (r.offer / tO) * 100)}%` }} />
                       <small>{pct((r.offer / tO) * 100, 0)}</small>
                     </td>
-                    <td className="n">{pct(r.acceptRate, 0)}</td>
+                    <td className="n" title={frac(r.acceptNum, r.acceptDen)}>{pct(r.acceptRate, 0)}</td>
                     <td className="n strong">{num(r.accept)}</td>
                   </tr>
                 ),
@@ -413,7 +418,7 @@ export function ChannelPage({ q, onError }: Props) {
                       <td className="n">{num(r.entry)}</td>
                       {rateCell(r)}
                       <td className="n">{num(r.offer)}</td>
-                      <td className="n">{pct(r.acceptRate, 0)}</td>
+                      <td className="n" title={frac(r.acceptNum, r.acceptDen)}>{pct(r.acceptRate, 0)}</td>
                       <td className="n strong">{num(r.accept)}</td>
                     </>
                   )}
@@ -463,7 +468,7 @@ export function JobPage({ q, onError }: Props) {
                     <td className="bar-col">
                       <span className="mini-bar sand" style={{ width: `${(c.entry / maxEntry) * 100}%` }} />
                     </td>
-                    <td className="n" style={rateTone(c.rate, d.totalRate, c.entry, 50)}>
+                    <td className="n" title={frac(c.num, c.den)} style={rateTone(c.rate, d.totalRate, c.den, 50)}>
                       {pct(c.rate, 2)}
                     </td>
                     <td className="n strong">{num(c.offer)}</td>
@@ -578,7 +583,7 @@ export function MonthlyPage({ q, onError }: Props) {
                   {r.counts.map((c, i) => (
                     <td key={i} className="n">
                       {num(c)}
-                      {i > 0 && <small>{pct(r.rates[i])}</small>}
+                      {i > 0 && <small title={frac(r.nums[i], r.bases[i])} style={r.bases[i] < 5 ? { color: '#8A93A3' } : undefined}>{pct(r.rates[i])}</small>}
                     </td>
                   ))}
                   <td className="n">{num(r.drops.reduce((a, b) => a + b, 0))}</td>
@@ -602,20 +607,20 @@ export function PersonPage({ q, onError }: Props) {
   const val = (r: Person['rows'][number]) => {
     if (r.suppressed) return -1;
     if (sort === 'n') return r.first.n;
-    if (sort === 'rate') return r.first.n >= d.smallRate ? (r.first.rate ?? -1) : -1;
-    if (sort === 'offerRate') return r.first.n >= d.smallRate ? (r.offerRate ?? -1) : -1;
+    if (sort === 'rate') return r.first.den >= d.smallRate ? (r.first.rate ?? -1) : -1;
+    if (sort === 'offerRate') return r.offerDen >= d.smallRate ? (r.offerRate ?? -1) : -1;
     return r.final.n;
   };
   const rows = [...d.rows].sort((a, b) => val(b) - val(a));
-  const rate = (v: number | null, n: number) => <td className="n" style={{ color: n < d.smallRate ? '#8A93A3' : INK, fontWeight: n < d.smallRate ? 400 : 700 }}>{n ? pct(v) : '—'}</td>;
+  const rate = (v: number | null, a: number, n: number) => <td className="n" title={frac(a, n)} style={{ color: n < d.smallRate ? '#8A93A3' : INK, fontWeight: n < d.smallRate ? 400 : 700 }}>{n ? pct(v) : '—'}</td>;
   const t = (x: Tally) => [x.n, x.wait, x.pass, x.fail, x.decline];
   return (
     <>
       <div className="mid-defs">
         <span><b>設定数</b>：面接が予約された数</span>
-        <span><b>通過率</b>：通過 ÷ 設定数</span>
+        <span><b>通過率</b>：通過 ÷ 設定数（割る人は上の「率の割り方」で変わります）</span>
         <span><b>内定</b>：その面接官の1次面接を受け、内定した人数</span>
-        <span><b>内定者出現率</b>：内定 ÷ 1次面接の設定数</span>
+        <span><b>内定者出現率</b>：内定 ÷ 1次面接の設定数（同上）</span>
       </div>
       <Card
         title="面接官ごとの1次面接・最終面接"
@@ -671,13 +676,13 @@ export function PersonPage({ q, onError }: Props) {
                         {r.first.n ? num(v) : '—'}
                       </td>
                     ))}
-                    {rate(r.first.rate, r.first.n)}
+                    {rate(r.first.rate, r.first.num, r.first.den)}
                     <td className="n">{r.first.n ? num(r.offer) : '—'}</td>
-                    {rate(r.offerRate, r.first.n)}
+                    {rate(r.offerRate, r.offerNum, r.offerDen)}
                     <td className="n strong">{r.final.n ? num(r.final.n) : '—'}</td>
                     <td className="n">{r.final.n ? num(r.final.pass) : '—'}</td>
                     <td className="n">{r.final.n ? num(r.final.decline) : '—'}</td>
-                    {rate(r.final.rate, r.final.n)}
+                    {rate(r.final.rate, r.final.num, r.final.den)}
                   </tr>
                 ),
               )}
@@ -685,7 +690,7 @@ export function PersonPage({ q, onError }: Props) {
           </table>
         </div>
         <p className="mid-note pad">
-          設定数が{d.smallRate}件未満の率は灰色です（少ない件数で率がぶれやすいため）。期間内に面接があれば、いまは担当していない面接官も出します。
+          割る人数が{d.smallRate}人未満の率は灰色です（少ない件数で率がぶれやすいため）。期間内に面接があれば、いまは担当していない面接官も出します。
           {d.unassigned > 0 && ` 面接官が入っていない1次面接：${num(d.unassigned)}件`}
         </p>
       </Card>
@@ -1186,7 +1191,7 @@ export function EducationPage({ q, onError }: Props) {
                     <td className="bar-col">
                       <span className="mini-bar sand" style={{ width: `${((r.counts![0] ?? 0) / max) * 100}%` }} />
                     </td>
-                    <td className="n" style={rateTone(r.rate ?? null, all, r.counts![0], 50)}>
+                    <td className="n" title={frac(r.num, r.den)} style={rateTone(r.rate ?? null, all, r.den ?? 0, 50)}>
                       {pct(r.rate, 2)}
                     </td>
                   </tr>

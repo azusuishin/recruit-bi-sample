@@ -60,7 +60,7 @@ export function PatternProgressCard({ q, onError }: { q: string; onError: (m: st
                     return (
                       <td key={i} className="n">
                         {num(c)}
-                        {v !== null && <small style={{ color: few ? '#8A93A3' : v < 50 ? '#C2410C' : '#0F766E' }}>{pct(v)}</small>}
+                        {v !== null && <small title={`${num(r.nums[i])}人 ÷ ${num(r.bases[i])}人`} style={{ color: few ? '#8A93A3' : v < 50 ? '#C2410C' : '#0F766E' }}>{pct(v)}</small>}
                       </td>
                     );
                   })}

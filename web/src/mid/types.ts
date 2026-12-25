@@ -6,6 +6,8 @@ export interface MidOptions {
   planNote: string;
   formulaStatus: string;
   currentFy: number;
+  rateBases: { key: string; label: string }[];
+  rateBase: string;
   years: { fy: number; label: string }[];
   stages: { key: string; label: string; from: string }[];
   dims: { key: string; label: string; values: { value: string; count: number | null }[] }[];
@@ -28,6 +30,11 @@ export interface FlowStage {
   prevCount: number;
   rate: number | null;
   prevRate: number | null;
+  /** 率の分子・分母（割り方で変わる） */
+  num: number;
+  den: number;
+  prevNum: number;
+  prevDen: number;
   diff: number | null;
 }
 
@@ -57,7 +64,11 @@ export interface ChannelSum {
   offer: number;
   accept: number;
   rate: number | null;
+  num: number;
+  den: number;
   acceptRate: number | null;
+  acceptNum: number;
+  acceptDen: number;
 }
 export type Maybe<T> = (T & { suppressed: false }) | { suppressed: true };
 export interface Channel {
@@ -73,7 +84,7 @@ export interface Job {
   columns: { key: string; label: string }[];
   total: number[];
   totalRate: number | null;
-  byCat: ({ label: string } & ({ suppressed: false; entry: number; offer: number; rate: number | null } | { suppressed: true }))[];
+  byCat: ({ label: string } & ({ suppressed: false; entry: number; offer: number; rate: number | null; num: number; den: number } | { suppressed: true }))[];
   matrix: ({ dept: string; cat: string } & ({ suppressed: false; counts: number[] } | { suppressed: true }))[];
 }
 
@@ -82,6 +93,8 @@ export interface MonthRow {
   suppressed: false;
   counts: number[];
   rates: (number | null)[];
+  nums: number[];
+  bases: number[];
   drops: number[];
   days: number | null;
 }
@@ -102,10 +115,12 @@ export interface Tally {
   fail: number;
   decline: number;
   rate: number | null;
+  num: number;
+  den: number;
 }
 export interface Person {
   suppressed: false;
-  rows: ({ name: string } & ({ suppressed: false; first: Tally; offer: number; offerRate: number | null; final: Tally } | { suppressed: true }))[];
+  rows: ({ name: string } & ({ suppressed: false; first: Tally; offer: number; offerRate: number | null; offerNum: number; offerDen: number; final: Tally } | { suppressed: true }))[];
   unassigned: number;
   smallRate: number;
 }
@@ -173,11 +188,13 @@ export interface EduRow {
   suppressed: boolean;
   counts?: number[];
   rate?: number | null;
+  num?: number;
+  den?: number;
 }
 export interface Education {
   suppressed: false;
   columns: { key: string; label: string }[];
-  total: { counts: number[]; rate: number | null };
+  total: { counts: number[]; rate: number | null; num: number; den: number };
   byBand: EduRow[];
   byGroup: EduRow[];
   coverage: { total: number; withSchool: number; matched: number; rate: number | null; missingSchools: number };
@@ -210,7 +227,7 @@ export interface PatternProgress {
   states: string[];
   daysLabel: string;
   smallRate: number;
-  rows: ({ label: string } & ({ suppressed: false; count: number; counts: number[]; rates: (number | null)[]; bases: number[]; states: number[]; days: number | null; daysN: number } | { suppressed: true }))[];
+  rows: ({ label: string } & ({ suppressed: false; count: number; counts: number[]; rates: (number | null)[]; nums: number[]; bases: number[]; states: number[]; days: number | null; daysN: number } | { suppressed: true }))[];
   rest: number;
   none: number;
 }

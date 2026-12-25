@@ -44,6 +44,13 @@ const DIM_ORDER = ['dept', 'cat', 'job', 'routeType', 'route', 'owner', 'devBand
 /** オプションで増える絞り込み（オプションを使わない会社では枠も出さない） */
 const OPTION_DIMS = ['devBand', 'uniGroup'];
 
+/** 率の割り方の説明（画面の下に出す） */
+const RATE_NOTE: Record<string, string> = {
+  decided: 'その段階の結果が出た人だけで割ります。結果を待っている人は、その段階の率からだけ外します',
+  closed: 'いま選考中の人を、すべての率から外します',
+  all: '選考中の人も含めて全員で割ります。新しい時期ほど低く出ます',
+};
+
 const readHash = (): Hash => (TABS.find((t) => `#${t.hash}` === window.location.hash)?.hash ?? 'overview') as Hash;
 
 export default function MidDashboard({ me }: { me: Me }) {
@@ -52,6 +59,8 @@ export default function MidDashboard({ me }: { me: Me }) {
   const client = clients.find((c) => c.id === clientId)!;
   const [opts, setOpts] = useState<MidOptions>();
   const [fy, setFy] = useState<number>();
+  // 率の割り方（空なら計算式の初めの値）
+  const [rateBase, setRateBase] = useState('');
   const [values, setValues] = useState<Record<string, string[]>>({});
   const [tab, setTab] = useState<Hash>(readHash);
   const [error, setError] = useState('');
@@ -69,6 +78,7 @@ export default function MidDashboard({ me }: { me: Me }) {
     setOpts(undefined);
     setValues({});
     setFy(undefined);
+    setRateBase('');
   }, [clientId]);
   useEffect(() => {
     api<MidOptions>(`/api/metrics/midOptions?client=${encodeURIComponent(clientId)}`)
@@ -84,6 +94,7 @@ export default function MidDashboard({ me }: { me: Me }) {
   const current = tabs.find((t) => t.hash === tab) ?? tabs[0];
   const params = new URLSearchParams({ client: clientId });
   if (fy) params.set('fy', String(fy));
+  if (rateBase) params.set('rateBase', rateBase);
   for (const [k, list] of Object.entries(values)) for (const v of list) params.append(k, v);
   const q = params.toString();
   const active = Object.values(values).reduce((n, l) => n + l.length, 0);
@@ -172,6 +183,18 @@ export default function MidDashboard({ me }: { me: Me }) {
                 <div key={k} className="ms-btn ghost" />
               );
             })}
+            {opts && (
+              <label className="mid-base">
+                <span className="mid-lab">率の割り方</span>
+                <select value={rateBase || opts.rateBase} onChange={(e) => setRateBase(e.target.value)}>
+                  {opts.rateBases.map((b) => (
+                    <option key={b.key} value={b.key}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button className="mid-clear" disabled={!active} onClick={() => setValues({})}>
               {active ? `解除（${active}）` : 'すべて'}
             </button>
@@ -231,7 +254,7 @@ export default function MidDashboard({ me }: { me: Me }) {
         )}
         {opts && current.hash !== 'users' && (
           <p className="mid-foot">
-            計算式：{opts.formulaStatus}。通過率は1つ前の段階からの割合（最終面接は1次通過から）。年度は情報登録日で分けています（4月始まり）。
+            計算式：{opts.formulaStatus}。率の割り方：{RATE_NOTE[rateBase || opts.rateBase]}。通過率は1つ前の段階からの割合（最終面接は1次通過から）。年度は情報登録日で分けています（4月始まり）。
           </p>
         )}
       </main>
