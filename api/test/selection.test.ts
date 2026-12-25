@@ -186,24 +186,24 @@ test('職種は 組み込みエンジニア(ソフト)・組み込みエンジ�
     );
   }));
 
-test('面接の参加：開催日の翌日から「予約 − 不参加」で数える', () => {
+test('面接の参加：開催日の翌日から「予約 − 不参加」で数える（予約の到達日は使わない）', () => {
   const rule = { booked: ['1次面接予約'], absent: '1次面接不参加' };
-  const c = { milestones: { '1次面接予約': '2026-12-15' }, eventDates: { '1次面接予約': '2026-12-23' } };
+  const c = { status: '1次面接予約', milestones: {}, eventDates: { '1次面接予約': '2026-12-23' } };
   assert.equal(attendedByDate(rule, c, '2026-12-22'), false, '開催前');
   assert.equal(attendedByDate(rule, c, '2026-12-23'), false, '当日は予約のまま');
-  assert.equal(attendedByDate(rule, c, '2026-12-24'), true, '翌日は参加');
-  assert.equal(attendedByDate(rule, { ...c, milestones: { ...c.milestones, '1次面接不参加': '2026-12-23' } }, '2026-12-24'), false, '不参加');
-  assert.equal(attendedByDate(rule, { ...c, milestones: { ...c.milestones, '1次面接不参加': '2026-12-20' } }, '2026-12-24'), false, '開催前に不参加と付いた人も不参加');
-  const rebooked = { milestones: { '1次面接予約': '2026-12-18', '1次面接不参加': '2026-12-17' }, eventDates: { '1次面接予約': '2026-12-23' } };
-  assert.equal(attendedByDate(rule, rebooked, '2026-12-23'), false, '予約し直した面接の当日');
-  assert.equal(attendedByDate(rule, rebooked, '2026-12-24'), true, '不参加のあと予約し直して参加');
-  assert.equal(attendedByDate(rule, { milestones: c.milestones }, '2026-12-24'), false, '開催日が無い古いデータは今までどおり');
-  assert.equal(attendedByDate(rule, { milestones: {}, eventDates: c.eventDates }, '2026-12-24'), false, '予約に着いていない');
+  assert.equal(attendedByDate(rule, c, '2026-12-24'), true, '翌日は参加（到達日が無くても数える）');
+  const absent = { ...c, status: '1次面接不参加', milestones: { '1次面接不参加': '2026-12-23' } };
+  assert.equal(attendedByDate(rule, absent, '2026-12-24'), false, '不参加');
+  assert.equal(attendedByDate(rule, { ...absent, status: '1次面接未予約' }, '2026-12-24'), false, '不参加のあと、まだ予約し直していない');
+  assert.equal(attendedByDate(rule, { ...absent, status: '1次面接予約' }, '2026-12-23'), false, '予約し直した面接の当日');
+  assert.equal(attendedByDate(rule, { ...absent, status: '1次面接予約' }, '2026-12-24'), true, '予約し直して参加');
+  assert.equal(attendedByDate(rule, { status: '1次面接予約', milestones: { '1次面接予約': '2026-12-15' } }, '2026-12-24'), false, '到達日だけで開催日が無ければ数えない');
 
   const final = { booked: ['オンライン最終面接予約', '対面最終面接予約'], absent: '最終面接不参加' };
-  const switched = { milestones: { オンライン最終面接予約: '2026-12-01', 対面最終面接予約: '2026-12-10' }, eventDates: { オンライン最終面接予約: '2026-12-12', 対面最終面接予約: '2026-12-25' } };
-  assert.equal(attendedByDate(final, switched, '2026-12-24'), false, '新しいほうの予約で見る');
-  assert.equal(attendedByDate(final, switched, '2026-12-26'), true);
+  const both = { status: '対面最終面接予約', milestones: {}, eventDates: { オンライン最終面接予約: '2026-12-12', 対面最終面接予約: '2026-12-25' } };
+  assert.equal(attendedByDate(final, both, '2026-12-24'), false, '今の予約の開催日で見る');
+  assert.equal(attendedByDate(final, both, '2026-12-26'), true);
+  assert.equal(attendedByDate(final, { ...both, status: '最終面接未予約' }, '2026-12-24'), false, '今の段階が予約でなければ遅いほうの開催日で見る');
 });
 
 test('面接の参加：開催日を過ぎた人は参加に入り、参加前からは外れる（本物の計算式ファイルで）', () => {
