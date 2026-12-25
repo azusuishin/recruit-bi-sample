@@ -58,8 +58,11 @@ export async function resolveViewer(t: TokenInfo, store: UserStore, perms: Permi
   const email = t.email.toLowerCase();
   const list = mailTrusted(t) ? await store.list() : [];
   const entry = list.find((u) => u.email === email) ?? list.find((u) => isDomainEntry(u.email) && email.endsWith(u.email));
-  if (entry && perms.roles[entry.role]) return { ...base, role: entry.role, clientId: entry.clientId };
   const role = internalRole(perms, t.email, t.emailVerified, t.provider);
+  // 自社ドメインの人は、全案件を見られる（自社担当）。一覧で「編集者」にした人だけは編集者のまま。
+  // 一覧で1社だけの権限が付いていても、自社ドメインの人は全案件の閲覧を優先する
+  if (role && !(entry && perms.roles[entry.role]?.canManageUsers)) return { ...base, role };
+  if (entry && perms.roles[entry.role]) return { ...base, role: entry.role, clientId: entry.clientId };
   if (!role && !t.emailVerified && t.provider === 'password') return { ...base, role: '', unverified: true };
   return { ...base, role };
 }
@@ -184,10 +187,15 @@ export function handleApi(
   return { status: 200, body: METRICS[metric]({ client, info: clients[clientId], month, role, minCellSize: perms.minCellSize }) };
 }
 
-/** 自社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う */
+/**
+ * 自社ドメイン（permissions.json の internalDomains）のメールアドレスの人は、権限の印が無くても自社担当として扱う。
+ * 自社担当は全案件の数字を見られるが、ユーザー管理などの編集はできない。
+ * 本人のアドレスと確かめられたログインだけ：Googleアカウント（確認済み）、またはパスワード登録後に確認メールを開いた人。
+ * Microsoftは、自社ドメインを自社の持ち物として登録していないため対象にしない（なりすまし対策）
+ */
 export function internalRole(perms: Permissions, email: string, emailVerified: boolean, provider: string): string {
-  const domain = email.split('@')[1] ?? '';
-  return emailVerified && provider === 'google.com' && (perms.internalDomains ?? []).includes(domain) ? 'admin' : '';
+  const domain = email.toLowerCase().split('@')[1] ?? '';
+  return emailVerified && (provider === 'google.com' || provider === 'password') && (perms.internalDomains ?? []).includes(domain) ? 'admin' : '';
 }
 
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/;
