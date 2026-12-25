@@ -14,6 +14,10 @@ const tokens: Record<string, TokenInfo> = {
   newbie: { uid: 'n', email: 'New.Person@genetec.test', emailVerified: true, provider: 'password' },
   unverified: { uid: 'u', email: 'new.person@genetec.test', emailVerified: false, provider: 'password' },
   internal: { uid: 'i', email: 'someone@azu-rite.co.jp', emailVerified: true, provider: 'google.com' },
+  internalPw: { uid: 'ip', email: 'pw.person@azu-rite.co.jp', emailVerified: true, provider: 'password' },
+  internalPwUnverified: { uid: 'iu', email: 'not.yet@azu-rite.co.jp', emailVerified: false, provider: 'password' },
+  internalListed: { uid: 'il', email: 'listed@azu-rite.co.jp', emailVerified: true, provider: 'google.com' },
+  internalEditor: { uid: 'ie', email: 'boss@azu-rite.co.jp', emailVerified: true, provider: 'google.com' },
   colleague: { uid: 'c', email: 'colleague@genetec.test', emailVerified: true, provider: 'google.com' },
   colleagueUnverified: { uid: 'cu', email: 'other@genetec.test', emailVerified: false, provider: 'password' },
   lookalike: { uid: 'l', email: 'x@evil-genetec.test', emailVerified: true, provider: 'google.com' },
@@ -172,4 +176,24 @@ test('自社のドメインは、画面の確認を通せば「自社担当」�
     assert.equal((await call('GET', '/api/users', 'msOurTenant')).status, 403, 'ユーザー管理はできない');
     assert.equal((await call('POST', '/api/users', 'editor', { domain: '@our-tenant.test', role: 'editor', confirmAllClients: true })).status, 400);
     assert.equal((await call('POST', '/api/users', 'admin', { domain: '@our-tenant.test', role: 'admin', confirmAllClients: true })).status, 403, '自社担当は追加できない');
+  }));
+
+test('自社ドメイン（azu-rite.co.jp）の人は、全案件を見られるが編集はできない', () =>
+  withServer(async (call) => {
+    for (const who of ['internal', 'internalPw']) {
+      const me = await call('GET', '/api/me', who);
+      assert.equal(me.status, 200, who);
+      assert.equal(me.body.role, 'admin', who);
+      assert.equal((await call('GET', '/api/metrics/funnel?month=2026-11&client=sample-b', who)).status, 200, `${who}：他の案件も見られる`);
+      assert.equal((await call('GET', '/api/users', who)).status, 403, `${who}：ユーザー管理は開けない`);
+    }
+    // 確認メールを開くまでは見られない
+    assert.equal((await call('GET', '/api/me', 'internalPwUnverified')).body.role ?? '', '');
+    // 一覧で1社だけの権限が付いていても、自社ドメインの人は全案件を見られる
+    await call('POST', '/api/users', 'editor', { email: 'listed@azu-rite.co.jp', role: 'staff', clientId: 'genetec-28' });
+    assert.equal((await call('GET', '/api/me', 'internalListed')).body.role, 'admin');
+    // 一覧で編集者にした人は、編集者のまま
+    await call('POST', '/api/users', 'editor', { email: 'boss@azu-rite.co.jp', role: 'editor' });
+    assert.equal((await call('GET', '/api/me', 'internalEditor')).body.role, 'editor');
+    assert.equal((await call('GET', '/api/users', 'internalEditor')).status, 200);
   }));
