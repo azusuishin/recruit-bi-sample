@@ -41,7 +41,7 @@ if [ "$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingEn
   echo "  もうつながっています"
 else
   gcloud billing accounts list --filter=open=true --format='table(name.basename():label=ID,displayName:label=名前)'
-  read -r -p "  使う課金アカウントの ID を貼り付けて Enter: " BILLING
+  read -r -p "  使う課金アカウントの ID を貼り付けて Enter: " BILLING < /dev/tty
   gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING" || exit 1
 fi
 BILLING=$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName.basename())')
