@@ -27,6 +27,15 @@ DONUTS様の中途と新卒は、コンサルの担当も先方の担当者も�
 
 ## 最初の準備（森さん。プロジェクトごとに1回だけ）
 
+**まとめて行う台本があります（おすすめ）**：Google Cloud コンソール右上の「Cloud Shell」を開き、`deploy/setup-cloud-run.sh` の中身を `setup-cloud-run.sh` という名前で保存して、次を実行します。下の1〜3と4の値の表示までを、まとめて行います。途中で聞かれるのは課金アカウントだけです。最後に、残りの作業（GitHub に3つの値を入れる、Google でのログインを有効にする、Microsoft ログインの設定）が表示されます。
+
+```bash
+bash setup-cloud-run.sh az-bi-dnt-new DNT_NEW   # 新卒
+bash setup-cloud-run.sh az-bi-dnt-mid DNT_MID   # 中途
+```
+
+台本を使わない場合は、下の1〜4を手で行います。
+
 中途（`az-bi-dnt-mid`）と新卒（`az-bi-dnt-new`）で、それぞれ1〜5を行う。下の例は新卒（`az-bi-dnt-new`、GitHub の変数の名前は `_DNT_NEW`）。中途は `az-bi-dnt-mid`・`_DNT_MID` に読み替える。
 
 ブラウザだけで行えます。コマンドは Google Cloud の画面右上の「Cloud Shell」に貼り付けます。
