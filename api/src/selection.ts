@@ -349,13 +349,13 @@ export function entryTrend({ p, rows, minCellSize }: SelectionCtx) {
 
 const SEGMENT_KEYS = ['entry', 'seminarBooked', 'finalPassed', 'accepted'];
 
-/** セグメント分析：エントリー月別・初回エントリー分類別の主要段階と内定承諾率 */
+/** セグメント分析：エントリー月別・初回エントリー分類別（内訳は初回エントリー経路別）の主要段階と内定承諾率 */
 export function segments({ p, rows, minCellSize }: SelectionCtx) {
   if (rows.length < minCellSize) return hidden(minCellSize);
   const labels = p.data.formula.stages.filter((s) => SEGMENT_KEYS.includes(s.key)).map((s) => ({ key: s.key, label: s.label }));
-  const group = (keyOf: (r: Row) => string) => {
+  const group = (keyOf: (r: Row) => string, from: Row[] = rows) => {
     const m = new Map<string, Row[]>();
-    for (const r of rows) m.set(keyOf(r), [...(m.get(keyOf(r)) ?? []), r]);
+    for (const r of from) m.set(keyOf(r), [...(m.get(keyOf(r)) ?? []), r]);
     return [...m.entries()].map(([name, rs]) => {
       if (rs.length < minCellSize) return { name, suppressed: true as const };
       const counts = Object.fromEntries(labels.map((l) => [l.key, rs.filter((r) => r.reached.has(l.key)).length]));
@@ -363,11 +363,16 @@ export function segments({ p, rows, minCellSize }: SelectionCtx) {
     });
   };
   const entryOf = (r: { suppressed: boolean; counts?: Record<string, number> }) => (r.suppressed ? 0 : r.counts!.entry);
+  // 経路の内訳。人数が伏せられた分類には付けない（経路の並びから人数を推し量れないように）
+  const routesOf = (cls: string) =>
+    group((r) => dimValue(r, 'firstEntryRoute'), rows.filter((r) => r.c.firstEntryClass === cls)).sort((a, b) => entryOf(b) - entryOf(a) || a.name.localeCompare(b.name));
   return {
     suppressed: false,
     columns: labels,
     byMonth: group((r) => r.entryMonth).sort((a, b) => a.name.localeCompare(b.name)),
-    byClass: group((r) => r.c.firstEntryClass).sort((a, b) => entryOf(b) - entryOf(a)),
+    byClass: group((r) => r.c.firstEntryClass)
+      .sort((a, b) => entryOf(b) - entryOf(a))
+      .map((r) => (r.suppressed ? r : { ...r, routes: routesOf(r.name) })),
   };
 }
 

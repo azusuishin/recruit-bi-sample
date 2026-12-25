@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type Viewer } from '../src/app.js';
 import { jsonDataSource } from '../src/data.js';
-import { applyFilters, attendedByDate, classByCompany, hiramekiOf, latestJobType, normalizeJobType, parseFilters, prepare, progress, type SelectionData } from '../src/selection.js';
+import { applyFilters, attendedByDate, classByCompany, hiramekiOf, latestJobType, normalizeJobType, parseFilters, prepare, progress, segments, type SelectionData } from '../src/selection.js';
 
 const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '1', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
@@ -236,4 +236,20 @@ test('初回エントリー分類：決まった7社は AZU人材紹介にする
   assert.equal(classByCompany('', companies), undefined);
   const c = { ...base.candidates[0], firstEntryRoute: 'ヒトツメ株式会社', firstEntryClass: 'ゼネテック人材紹介' };
   assert.equal(prepare({ ...base, candidates: [c] }).data.candidates[0].firstEntryClass, 'AZU人材紹介', '取り込み済みのデータも表示時に変わる');
+});
+
+test('セグメント分析：経路の内訳を足すと分類の人数になり、少人数の経路と分類は伏せる', () => {
+  const base = jsonDataSource().selection('genetec-28')!.data;
+  const make = (cls: string, route: string, n: number) => Array.from({ length: n }, () => ({ ...base.candidates[0], firstEntryClass: cls, firstEntryRoute: route }));
+  const candidates = [...make('ゼネテック人材紹介', '架空紹介A', 8), ...make('ゼネテック人材紹介', '架空紹介B', 6), ...make('ゼネテック人材紹介', '', 2), ...make('その他', '架空経路', 3)];
+  const p = prepare({ ...base, candidates });
+
+  const open = segments({ p, rows: p.rows, minCellSize: 0 }) as any;
+  const g = open.byClass[0];
+  assert.deepEqual(g.routes.map((r: any) => [r.name, r.counts.entry]), [['架空紹介A', 8], ['架空紹介B', 6], ['（空欄）', 2]]);
+  for (const c of open.columns) assert.equal(g.routes.reduce((n: number, r: any) => n + r.counts[c.key], 0), g.counts[c.key], c.label);
+
+  const client = segments({ p, rows: p.rows, minCellSize: 5 }) as any;
+  assert.deepEqual(client.byClass[0].routes[2], { name: '（空欄）', suppressed: true }, '少人数の経路は人数を返さない');
+  assert.deepEqual(client.byClass[1], { name: 'その他', suppressed: true }, '少人数の分類は内訳も返さない');
 });

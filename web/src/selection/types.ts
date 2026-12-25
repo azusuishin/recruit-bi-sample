@@ -47,7 +47,9 @@ export type EntryTrend =
     };
 
 export type SegRow = { name: string; suppressed: true } | { name: string; suppressed: false; counts: Record<string, number>; acceptRate: number | null };
-export type Segments = Suppressed | { suppressed: false; columns: { key: string; label: string }[]; byMonth: SegRow[]; byClass: SegRow[] };
+/** 初回エントリー分類の行。routes は初回エントリー経路ごとの内訳（人数が伏せられた分類には無い） */
+export type SegClassRow = SegRow & { routes?: SegRow[] };
+export type Segments = Suppressed | { suppressed: false; columns: { key: string; label: string }[]; byMonth: SegRow[]; byClass: SegClassRow[] };
 
 export type CountRow = { name: string; suppressed: true } | { name: string; suppressed: false; counts: number[]; rates: (number | null)[] };
 export type Detail = Suppressed | { suppressed: false; stages: { key: string; label: string }[]; rows: CountRow[]; total: CountRow };
