@@ -183,3 +183,34 @@ export interface Education {
   coverage: { total: number; withSchool: number; matched: number; rate: number | null; missingSchools: number };
   tableRows: number;
 }
+
+/** リードタイム（段階と段階の間の日数）。stats は中央値・平均・人数 */
+export interface LtStats {
+  median: number | null;
+  avg: number | null;
+  n: number;
+}
+export interface Leadtime {
+  suppressed: false;
+  fyLabel: string;
+  prevLabel: string;
+  asOf: string;
+  smallRate: number;
+  intervals: { label: string; total: boolean; cur: LtStats; prev: LtStats; diff: number | null }[];
+  byMonth: { month: string; label: string; values: (LtStats | null)[] }[];
+  groups: { key: string; label: string; rows: ({ name: string } & ({ suppressed: false; count: number; values: LtStats[] } | { suppressed: true }))[] }[];
+  dist: { label: string; count: number }[];
+  totalLabel: string;
+  stuck: { bands: string[]; rows: ({ name: string } & ({ suppressed: false; count: number; counts: number[] } | { suppressed: true }))[]; total: number; over14: number };
+}
+
+/** 選考フローのパターンごとの進み方 */
+export interface PatternProgress {
+  columns: { key: string; label: string }[];
+  states: string[];
+  daysLabel: string;
+  smallRate: number;
+  rows: ({ label: string } & ({ suppressed: false; count: number; counts: number[]; rates: (number | null)[]; bases: number[]; states: number[]; days: number | null; daysN: number } | { suppressed: true }))[];
+  rest: number;
+  none: number;
+}

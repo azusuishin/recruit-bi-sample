@@ -7,7 +7,7 @@
  *   段階2（目標）… データに targets（年度ごとの採用目標）があるときだけ midTarget が数字を返す
  *   段階3（予算）… データに budget（年度ごとの予算と費用）があるときだけ midBudget が数字を返す（費用を見られる権限のみ）
  */
-import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, parseFlowPreview } from './flow.js';
+import { type FlowPerson, type FlowSettings, flowKinds, flowPatterns, NO_STEP, parseFlowPreview, patternOf } from './flow.js';
 import { allows, BASE_FEATURES, type Features, hasOption } from './features.js';
 import type { ClientSettings } from './settings.js';
 
@@ -981,11 +981,179 @@ export function midFlow(ctx: MidCtx) {
     savedAt: ctx.settings?.flow ? (ctx.settings.updatedAt ?? '') : '',
     preview: !!preview,
     ...flowPatterns(people, preview ?? saved, { minCellSize }),
+    // 中途：パターンごとの選考の進み方（保存前のプレビューでは出さない）
+    progress: preview ? null : patternProgress(ctx, cur, saved),
+  };
+}
+
+/** 選考の流れの表に出す段階（計算式にあるものだけ） */
+const PROGRESS_KEYS = ['entry', 'docPass', 'first', 'firstPass', 'second', 'final', 'finalPass', 'offer', 'accept'];
+const PROGRESS_TOP = 10;
+
+/**
+ * 選考フローのパターンごとに、段階ごとの人数・通過率・いまの状態・かかっている日数を出す。
+ * 通過率は計算式の from の段階から（最終面接は1次通過から）。日数は計算式の total の区間（エントリー→内定承諾など）の中央値
+ */
+function patternProgress(ctx: MidCtx, rows: Row[], s: FlowSettings) {
+  const { p, minCellSize } = ctx;
+  const st = p.data.formula.stages;
+  const cols = PROGRESS_KEYS.map((k) => st.findIndex((x) => x.key === k)).filter((i) => i >= 0);
+  const total = p.data.formula.leadtimes.find((l) => l.total);
+  const smallRate = p.data.formula.smallRate ?? 5;
+  const groups = groupBy(rows, (r) => {
+    const steps = patternOf(seqOf(r.c), s);
+    return steps.length ? steps.join(' → ') : NO_STEP;
+  });
+  const make = (label: string, rs: Row[]) => {
+    if (rs.length < minCellSize) return { label, suppressed: true as const };
+    const n = countStages(p, rs);
+    const lt = total ? stats(rs.map((r) => daysBetween(r.c, total.from, total.to)).filter((v): v is number => v !== null)) : null;
+    return {
+      label,
+      suppressed: false as const,
+      count: rs.length,
+      counts: cols.map((i) => n[i]),
+      rates: cols.map((ci) => (p.fromIdx[ci] < 0 ? null : rate(n[ci], n[p.fromIdx[ci]]))),
+      bases: cols.map((ci) => (p.fromIdx[ci] < 0 ? 0 : n[p.fromIdx[ci]])),
+      states: STATE_ORDER.map((k) => rs.filter((r) => r.c.state === k).length),
+      days: lt ? lt.median : null,
+      daysN: lt ? lt.n : 0,
+    };
+  };
+  const list = [...groups.entries()].filter(([k]) => k !== NO_STEP).sort((a, b) => b[1].length - a[1].length);
+  return {
+    columns: cols.map((i) => ({ key: st[i].key, label: st[i].label })),
+    states: STATE_ORDER,
+    daysLabel: total?.label ?? '',
+    smallRate,
+    rows: list.slice(0, PROGRESS_TOP).map(([k, rs]) => make(k, rs)),
+    rest: list.length > PROGRESS_TOP ? list.slice(PROGRESS_TOP).reduce((n, [, rs]) => n + rs.length, 0) : 0,
+    none: groups.get(NO_STEP)?.length ?? 0,
+  };
+}
+
+const STATE_ORDER = ['選考中', '見送り', '辞退', '内定辞退', '内定承諾'];
+
+/** 2つの日付の間の日数（両方そろっていて、順番が逆でない人だけ） */
+function daysBetween(c: MidCandidate, from: string, to: string): number | null {
+  const a = dateRef(c, from);
+  const b = dateRef(c, to);
+  if (!a || !b) return null;
+  const d = dayDiff(a, b);
+  return d >= 0 ? d : null;
+}
+
+/** いちばん新しい動き（登録・応募・選考の日時・結果連絡）の日 */
+function lastActivity(c: MidCandidate): string {
+  let last = c.reg;
+  if (c.entry && c.entry > last) last = c.entry;
+  for (const s of Object.values(c.steps)) {
+    if (s?.d && s.d > last) last = s.d;
+    if (s?.n && s.n > last) last = s.n;
+  }
+  return last;
+}
+
+const STUCK_BANDS: [number, string][] = [
+  [7, '7日以内'],
+  [14, '8〜14日'],
+  [30, '15〜30日'],
+  [Infinity, '31日以上'],
+];
+const DIST_BANDS: [number, string][] = [
+  [14, '〜14日'],
+  [30, '15〜30日'],
+  [45, '31〜45日'],
+  [60, '46〜60日'],
+  [90, '61〜90日'],
+  [Infinity, '91日〜'],
+];
+const LT_GROUPS = [
+  { key: 'routeType', label: '経路の種類' },
+  { key: 'dept', label: '事業部' },
+  { key: 'cat', label: '求人カテゴリ' },
+  { key: 'pattern', label: '選考フローのパターン' },
+] as const;
+
+/**
+ * リードタイム（段階と段階の間にかかった日数）。中央値で示し、平均と人数も並べる（docs/kpi-rules.md：日数は暦日の中央値）。
+ * - 区間は計算式の leadtimes（両方の日付がそろっている人だけで計算）
+ * - 前年度（今年度を見ているときは同時期）と比べる
+ * - 登録月ごと（その月に登録した人が、どれだけかかったか）
+ * - 経路の種類・事業部・求人カテゴリ・選考フローのパターンごと
+ * - いま選考中の人が、最後の動きから何日止まっているか（滞留）
+ */
+export function midLeadtime(ctx: MidCtx) {
+  const { p, minCellSize } = ctx;
+  const { fy, base, cur, prev, isCurrent } = scope(ctx);
+  if (cur.length < minCellSize) return hidden(minCellSize);
+  const lts = p.data.formula.leadtimes;
+  const smallRate = p.data.formula.smallRate ?? 5;
+  const listOf = (rs: Row[], i: number) => rs.map((r) => daysBetween(r.c, lts[i].from, lts[i].to)).filter((v): v is number => v !== null);
+  const intervals = lts.map((l, i) => {
+    const c = stats(listOf(cur, i));
+    const b = stats(listOf(prev, i));
+    return { label: l.label, total: !!l.total, cur: c, prev: b, diff: c.median !== null && b.median !== null ? r1(c.median - b.median) : null };
+  });
+  const months = fyMonths(fy, p.data.formula.fiscalYearStartMonth).filter((m) => !isCurrent || m <= p.data.asOf.slice(0, 7));
+  const byMonthRows = groupBy(cur, (r) => r.month);
+  const byMonth = months.map((m) => {
+    const rs = byMonthRows.get(m) ?? [];
+    return { month: m, label: `${Number(m.slice(5))}月`, values: lts.map((_, i) => (rs.length && rs.length < minCellSize ? null : stats(listOf(rs, i)))) };
+  });
+  const flowSettings = ctx.settings?.flow ?? p.data.formula.flow ?? { counted: [], merge: [] };
+  const keyOf = (g: (typeof LT_GROUPS)[number]['key'], r: Row) => {
+    if (g === 'pattern') {
+      const steps = patternOf(seqOf(r.c), flowSettings);
+      return steps.length ? steps.join(' → ') : NO_STEP;
+    }
+    return r.dims[DIM_INDEX[g]];
+  };
+  const groups = LT_GROUPS.map((g) => ({
+    key: g.key,
+    label: g.label,
+    rows: [...groupBy(cur, (r) => keyOf(g.key, r)).entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 30)
+      .map(([name, rs]) => (rs.length < minCellSize ? { name, suppressed: true as const } : { name, suppressed: false as const, count: rs.length, values: lts.map((_, i) => stats(listOf(rs, i))) })),
+  }));
+  const totalIdx = lts.findIndex((l) => l.total);
+  const dist = totalIdx < 0 ? [] : DIST_BANDS.map(([, label]) => ({ label, count: 0 }));
+  if (totalIdx >= 0) for (const d of listOf(cur, totalIdx)) dist[DIST_BANDS.findIndex(([max]) => d <= max)].count++;
+  // 滞留：年度に関係なく、いま選考中の人（絞り込みは効かせる）。最後の動きからデータ基準日までの日数
+  const active = base.filter((r) => r.c.state === '選考中');
+  const stuckBy = groupBy(active, (r) => r.c.current || '（いまの段階が空欄）');
+  const stuck = {
+    bands: STUCK_BANDS.map(([, l]) => l),
+    rows: [...stuckBy.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .map(([name, rs]) => {
+        if (rs.length < minCellSize) return { name, suppressed: true as const };
+        const counts = STUCK_BANDS.map(() => 0);
+        for (const r of rs) counts[STUCK_BANDS.findIndex(([max]) => dayDiff(lastActivity(r.c), p.data.asOf) <= max)]++;
+        return { name, suppressed: false as const, count: rs.length, counts };
+      }),
+    total: active.length,
+    over14: active.filter((r) => dayDiff(lastActivity(r.c), p.data.asOf) > 14).length,
+  };
+  return {
+    suppressed: false,
+    fyLabel: fyLabel(fy),
+    prevLabel: isCurrent ? `${fyLabel(fy - 1)}同時期` : fyLabel(fy - 1),
+    asOf: p.data.asOf,
+    smallRate,
+    intervals,
+    byMonth,
+    groups,
+    dist,
+    totalLabel: totalIdx >= 0 ? lts[totalIdx].label : '',
+    stuck,
   };
 }
 
 export const MID_METRICS: Record<string, (ctx: MidCtx) => unknown> = {
   midFlow,
+  midLeadtime,
   midEducation,
   midOptions,
   midOverview,

@@ -9,13 +9,16 @@ import FeaturePanel, { FeatureBadge } from '../features/FeaturePanel';
 import FlowPatterns from '../flow/FlowPatterns';
 import { BudgetPage, ChannelPage, EducationPage, type EditProps, JobPage, ListPage, MonthlyPage, OverviewPage, PersonPage, TargetPage } from './pages';
 import type { MidOptions } from './types';
+import { LeadtimePage } from './LeadtimePage';
+import { PatternProgressCard } from './PatternProgress';
 
 /** タブ。need はそのタブに必要な機能（無いものは基本の型＝ATSデータだけで出る） */
 const TABS = [
   { hash: 'overview', label: '全体', metric: 'midOverview', stage: 1 },
   { hash: 'channel', label: '経路・紹介会社', metric: 'midChannel', stage: 1 },
   { hash: 'job', label: '求人・事業部', metric: 'midJob', stage: 1 },
-  { hash: 'monthly', label: '月ごと・離脱・日数', metric: 'midMonthly', stage: 1 },
+  { hash: 'monthly', label: '月ごと・離脱', metric: 'midMonthly', stage: 1 },
+  { hash: 'leadtime', label: 'リードタイム', metric: 'midLeadtime', stage: 1 },
   { hash: 'flow', label: '選考フロー', metric: 'midFlow', stage: 1 },
   { hash: 'person', label: '担当者別', metric: 'midPerson', stage: 1 },
   { hash: 'list', label: '候補者一覧', metric: 'midList', stage: 1 },
@@ -211,7 +214,13 @@ export default function MidDashboard({ me }: { me: Me }) {
             {current.hash === 'channel' && <ChannelPage q={q} onError={setError} />}
             {current.hash === 'job' && <JobPage q={q} onError={setError} />}
             {current.hash === 'monthly' && <MonthlyPage q={q} onError={setError} />}
-            {current.hash === 'flow' && <FlowPatterns metric="midFlow" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} />}
+            {current.hash === 'leadtime' && <LeadtimePage q={q} onError={setError} />}
+            {current.hash === 'flow' && (
+              <>
+                <FlowPatterns metric="midFlow" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} />
+                <PatternProgressCard q={q} onError={setError} />
+              </>
+            )}
             {current.hash === 'person' && <PersonPage q={q} onError={setError} />}
             {current.hash === 'education' && <EducationPage q={q} onError={setError} />}
             {current.hash === 'list' && <ListPage q={q} onError={setError} />}
