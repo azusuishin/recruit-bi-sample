@@ -24,6 +24,7 @@ const tokens: Record<string, TokenInfo> = {
   msStranger: { uid: 'm3', email: 'x@other-company.test', emailVerified: false, provider: 'microsoft.com' },
   msInternal: { uid: 'm4', email: 'someone@azu-rite.co.jp', emailVerified: true, provider: 'microsoft.com' },
   msNoMail: { uid: 'm5', email: '', emailVerified: false, provider: 'microsoft.com' },
+  msOurTenant: { uid: 'm6', email: 'staff005@our-tenant.test', emailVerified: false, provider: 'microsoft.com' },
 };
 
 async function withServer(fn: (call: (method: string, path: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>) {
@@ -118,7 +119,7 @@ test('ドメインでの許可は、誰でも作れるメール・自社のド�
   withServer(async (call) => {
     assert.equal((await call('POST', '/api/users', 'editor', { domain: 'gmail.com', role: 'staff', clientId: 'genetec-28' })).status, 400);
     assert.equal((await call('POST', '/api/users', 'editor', { domain: 'azu-rite.co.jp', role: 'staff', clientId: 'genetec-28' })).status, 400);
-    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'admin' })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'admin' })).status, 400, '確認なしの自社担当は受け付けない');
     assert.equal((await call('POST', '/api/users', 'editor', { domain: 'genetec.test', role: 'editor' })).status, 400);
     assert.equal((await call('POST', '/api/users', 'editor', { domain: 'not a domain', role: 'staff', clientId: 'genetec-28' })).status, 400);
   }));
@@ -154,4 +155,21 @@ test('Microsoftでは、一覧に無い人・メールが届かない人は見�
     assert.equal((await call('GET', '/api/me', 'msNoMail')).status, 403);
     assert.equal((await call('GET', '/api/me', 'msInternal')).status, 403);
     assert.equal((await call('GET', '/api/me', 'internal')).status, 200);
+  }));
+
+test('自社のドメインは、画面の確認を通せば「自社担当」でまとめて許可できる（編集者はできない）', () =>
+  withServer(async (call) => {
+    assert.equal((await call('GET', '/api/me', 'msOurTenant')).status, 403);
+    const add = await call('POST', '/api/users', 'editor', { domain: '@our-tenant.test', role: 'admin', confirmAllClients: true });
+    assert.equal(add.status, 200);
+    const row = add.body.users.find((u: any) => u.email === '@our-tenant.test');
+    assert.equal(row.role, 'admin');
+    assert.equal(row.clientId, undefined, '会社は持たない（全社）');
+    const me = await call('GET', '/api/me', 'msOurTenant');
+    assert.equal(me.status, 200);
+    assert.equal(me.body.role, 'admin');
+    assert.equal((await call('GET', '/api/metrics/funnel?month=2026-11&client=sample-b', 'msOurTenant')).status, 200, '全社を見られる');
+    assert.equal((await call('GET', '/api/users', 'msOurTenant')).status, 403, 'ユーザー管理はできない');
+    assert.equal((await call('POST', '/api/users', 'editor', { domain: '@our-tenant.test', role: 'editor', confirmAllClients: true })).status, 400);
+    assert.equal((await call('POST', '/api/users', 'admin', { domain: '@our-tenant.test', role: 'admin', confirmAllClients: true })).status, 403, '自社担当は追加できない');
   }));

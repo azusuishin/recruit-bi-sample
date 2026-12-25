@@ -35,6 +35,8 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState('');
   const [done, setDone] = useState('');
+  // 自社のドメインを「自社担当」で許可するときの確認（全社の数字が見えるため）
+  const [okAll, setOkAll] = useState(false);
 
   useEffect(() => {
     api<UsersResponse>('/api/users')
@@ -46,11 +48,12 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
   }, []);
 
   const allRoles = data ? ROLE_ORDER.map((k) => data.roles.find((r) => r.key === k)).filter((r): r is UsersResponse['roles'][number] => !!r) : [];
-  // ドメインで許可できるのは、1社だけを見る顧客の権限だけ
-  const roles = mode === 'domain' ? allRoles.filter((r) => !r.allClients) : allRoles;
+  // ドメインで許可できるのは、顧客の権限と「自社担当」まで（編集者は1人ずつ）
+  const roles = mode === 'domain' ? allRoles.filter((r) => r.key !== 'editor') : allRoles;
   const isDomain = (e: string) => e.startsWith('@');
   const roleOf = (k: string) => data?.roles.find((r) => r.key === k);
   const needsClient = !roleOf(role)?.allClients;
+  const domainAll = mode === 'domain' && !needsClient;
   const clientName = (id?: string) => (id ? (data?.clients.find((c) => c.id === id)?.name ?? id) : '全社');
 
   async function add(e: FormEvent) {
@@ -63,11 +66,14 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
       const d = await apiSend<UsersResponse>(
         'POST',
         '/api/users',
-        mode === 'domain' ? { domain: target, role, clientId } : { email, role, clientId: needsClient ? clientId : undefined },
+        mode === 'domain'
+          ? { domain: target, role, clientId: needsClient ? clientId : undefined, ...(domainAll ? { confirmAllClients: okAll } : {}) }
+          : { email, role, clientId: needsClient ? clientId : undefined },
       );
       setData(d);
       setDone(mode === 'domain' ? `${target.toLowerCase()} のメールアドレスの人を全員許可しました` : `${email} を追加しました`);
       setEmail('');
+      setOkAll(false);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -103,7 +109,7 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
             aria-pressed={mode === 'domain'}
             onClick={() => {
               setMode('domain');
-              if (roleOf(role)?.allClients) setRole('staff');
+              if (role === 'editor') setRole('staff');
             }}
           >
             ドメインで会社の人をまとめて
@@ -123,7 +129,13 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
           )}
           <label className="uf">
             <span>権限</span>
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <select
+              value={role}
+              onChange={(e) => {
+                setRole(e.target.value);
+                setOkAll(false);
+              }}
+            >
               {roles.map((r) => (
                 <option key={r.key} value={r.key}>
                   {r.label}（{ROLE_NOTE[r.key] ?? ''}）
@@ -143,14 +155,24 @@ export default function UsersPage({ myEmail }: { myEmail: string }) {
                 ))}
             </select>
           </label>
-          <button className="primary uf-btn" type="submit" disabled={busy || !data}>
+          <button className="primary uf-btn" type="submit" disabled={busy || !data || (domainAll && !okAll)}>
             追加
           </button>
+          {domainAll && (
+            <label className="uf-check">
+              <input type="checkbox" checked={okAll} onChange={(e) => setOkAll(e.target.checked)} />
+              <span>
+                自社のドメインです（このドメインの人は<b>全社の数字</b>が見られます）
+              </span>
+            </label>
+          )}
         </form>
         <p className="users-help">
           {mode === 'email'
             ? '追加した人は、GoogleアカウントかMicrosoftアカウント（会社用）でログインするか、ログイン画面の「初めての方（パスワードを設定）」から同じメールアドレスでパスワードを決めて使います。'
-            : 'このドメインのメールアドレスを持つ人は、1人ずつ追加しなくても、ログインすれば選んだ会社の数字を見られます（メールの確認が済んだ人だけ）。個別に追加した人は、その人の権限が優先されます。Gmail など誰でも作れるメールのドメインは指定できません。'}
+            : domainAll
+              ? '自社のドメイン（例：@azurite123.onmicrosoft.com）を「自社担当」で許可すると、そのドメインのメールアドレスの人は全社の数字を見られます。顧客のドメインには付けないでください。ユーザー管理ができる「編集者」は、ドメインではなく1人ずつ追加します。'
+              : 'このドメインのメールアドレスを持つ人は、1人ずつ追加しなくても、ログインすれば選んだ会社の数字を見られます（メールの確認が済んだ人だけ）。個別に追加した人は、その人の権限が優先されます。Gmail など誰でも作れるメールのドメインは指定できません。'}
         </p>
         {error && (
           <p className="error" role="alert">

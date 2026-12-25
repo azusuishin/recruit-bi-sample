@@ -249,7 +249,10 @@ export async function handleUsers(
       email = raw.startsWith('@') ? raw : `@${raw.replace(/^.*@/, '')}`;
       const problem = checkDomain(email, perms);
       if (problem) return deny(problem, 400);
-      if (rule.allClients || rule.canManageUsers) return deny('ドメインで許可できるのは、顧客の権限（1社だけを見る権限）だけです', 400);
+      // 編集者（ユーザー管理ができる権限）はドメインでは付けられない。1人ずつ追加する
+      if (rule.canManageUsers) return deny('編集者は、ドメインではなくメールアドレスで1人ずつ追加してください', 400);
+      // 全社を見られる権限（自社担当）は、自社のドメインのためのもの。間違って顧客のドメインに付けると他社の数字が見えるので、画面の確認を通したときだけ受け付ける
+      if (rule.allClients && b.confirmAllClients !== true) return deny('全社の数字が見える権限です。自社のドメインか確かめてから、確認にチェックを入れてください', 400);
     } else {
       email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
       if (!EMAIL.test(email)) return deny('メールアドレスの形が正しくありません', 400);
@@ -258,7 +261,7 @@ export async function handleUsers(
     const entry: UserEntry = { email, role: r, ...(rule.allClients ? {} : { clientId }), addedBy: viewer.email, addedAt: new Date().toISOString() };
     const next = [...list.filter((u) => u.email !== email), entry];
     await store.save(next);
-    console.log(JSON.stringify({ type: isDomainEntry(email) ? 'domain_added' : 'user_added', by: viewer.email, email, role: r, clientId }));
+    console.log(JSON.stringify({ type: isDomainEntry(email) ? 'domain_added' : 'user_added', by: viewer.email, email, role: r, clientId, ...(isDomainEntry(email) && rule.allClients ? { allClients: true } : {}) }));
     return view(next);
   }
 
