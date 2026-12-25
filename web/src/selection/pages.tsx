@@ -4,7 +4,7 @@ import { api } from '../api';
 import Chart from '../Chart';
 import CountUp from '../CountUp';
 import { CountTable, FunnelStrip, GroupStrips, HeadLabel, heat, Hidden, num, pct, Section, Skeleton, ym } from './parts';
-import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegRow, Segments, StudentBands } from './types';
+import type { Detail, EntryTrend, Interviewers, JobTypes, Progress, SegClassRow, SegRow, Segments, StudentBands } from './types';
 
 const NAVY = '#0B2F6E';
 const PIE = ['#1F5FD6', '#8E3FB8', '#14A3B8', '#E0577A', '#9AA3B2', '#F2A541'];
@@ -167,12 +167,88 @@ function TrendBlock({ data }: { data?: EntryTrend }) {
   );
 }
 
+type SegColumns = { key: string; label: string }[];
+
+/** セグメント分析の表の数字の部分（1行分）。色の濃さは、いま表に出ている行（shown）の中で比べる */
+function SegCells({ row, shown, columns }: { row: SegRow; shown: SegRow[]; columns: SegColumns }) {
+  if (row.suppressed)
+    return (
+      <td colSpan={columns.length + 1} className="muted small">
+        少人数のため非表示
+      </td>
+    );
+  const max = (k: string) => Math.max(0, ...shown.map((r) => (r.suppressed ? 0 : r.counts[k])));
+  const maxRate = Math.max(0, ...shown.map((r) => (r.suppressed ? 0 : (r.acceptRate ?? 0))));
+  return (
+    <>
+      {columns.map((c, i) => (
+        <td key={c.key} className="num heat" style={heat(row.counts[c.key], max(c.key), i % 2 ? 'teal' : 'navy')}>
+          {num(row.counts[c.key])}
+        </td>
+      ))}
+      <td className="num heat" style={row.acceptRate === null ? {} : heat(row.acceptRate, maxRate, 'violet')}>
+        {pct(row.acceptRate)}
+      </td>
+    </>
+  );
+}
+
+/** 初回エントリー分類の表。見出しの −／＋ で「初回エントリー経路」の列ごと折りたたむ（最初は開いておく） */
+function ClassTable({ rows, columns }: { rows: SegClassRow[]; columns: SegColumns }) {
+  const [open, setOpen] = useState(true);
+  // 開いているときは経路の行、折りたたむと分類ごとの1行を出す
+  const groups = rows.map((r) => ({ name: r.name, lines: (open && r.routes?.length ? r.routes : [r]) as SegRow[], byRoute: open && !!r.routes?.length }));
+  const shown = groups.flatMap((g) => g.lines);
+  return (
+    <div className="card flush">
+      <div className="tbl-wrap class-scroll">
+        <table className={`dt roomy class-table${open ? ' open' : ''}`}>
+          <thead>
+            <tr>
+              <th>
+                <button type="button" className="fold" aria-expanded={open} aria-label={`初回エントリー経路の列を${open ? '折りたたむ' : '開く'}`} onClick={() => setOpen(!open)}>
+                  {open ? '−' : '＋'}
+                </button>
+                初回エントリー分類
+              </th>
+              {open && <th className="route">初回エントリー経路</th>}
+              {columns.map((c) => (
+                <th key={c.key} className="num">
+                  <HeadLabel text={c.label} />
+                </th>
+              ))}
+              <th className="num">
+                <span className="head-part">Δ内定</span>
+                <wbr />
+                <span className="head-part">承諾率</span>
+              </th>
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g.name}>
+              {g.lines.map((line, i) => (
+                <tr key={line.name}>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowSpan={g.lines.length} className="cls">
+                      {g.name}
+                    </th>
+                  )}
+                  {open && <td className="route">{g.byRoute ? line.name : null}</td>}
+                  <SegCells row={line} shown={shown} columns={columns} />
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function SegmentBlock({ data }: { data?: Segments }) {
   if (!data) return <Skeleton height={300} />;
   if (data.suppressed) return <Hidden height={300} n={data.minCellSize} />;
   const table = (title: string, rows: SegRow[], nameOf: (s: string) => string) => {
-    const max = (k: string) => Math.max(0, ...rows.map((r) => (r.suppressed ? 0 : r.counts[k])));
-    const maxRate = Math.max(0, ...rows.map((r) => (r.suppressed ? 0 : (r.acceptRate ?? 0))));
     return (
       <div className="card flush">
         <div className="tbl-wrap">
@@ -194,22 +270,7 @@ function SegmentBlock({ data }: { data?: Segments }) {
               {rows.map((r) => (
                 <tr key={r.name}>
                   <th scope="row">{nameOf(r.name)}</th>
-                  {r.suppressed ? (
-                    <td colSpan={data.columns.length + 1} className="muted small">
-                      少人数のため非表示
-                    </td>
-                  ) : (
-                    <>
-                      {data.columns.map((c, i) => (
-                        <td key={c.key} className="num heat" style={heat(r.counts[c.key], max(c.key), i % 2 ? 'teal' : 'navy')}>
-                          {num(r.counts[c.key])}
-                        </td>
-                      ))}
-                      <td className="num heat" style={r.acceptRate === null ? {} : heat(r.acceptRate, maxRate, 'violet')}>
-                        {pct(r.acceptRate)}
-                      </td>
-                    </>
-                  )}
+                  <SegCells row={r} shown={rows} columns={data.columns} />
                 </tr>
               ))}
             </tbody>
@@ -221,7 +282,7 @@ function SegmentBlock({ data }: { data?: Segments }) {
   return (
     <div className="seg2">
       {table('エントリー日（年、月）', data.byMonth, ym)}
-      {table('初回エントリー分類', data.byClass, (s) => s)}
+      <ClassTable rows={data.byClass} columns={data.columns} />
     </div>
   );
 }

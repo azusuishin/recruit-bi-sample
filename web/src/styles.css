@@ -328,3 +328,15 @@ html { scrollbar-gutter: stable; }
 .users-op { text-align: right; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
 .danger { border: 0; background: var(--red); color: #fff; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700; }
 @media (max-width: 760px) { .users-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* 初回エントリー分類の表：経路の列を開閉する */
+.class-scroll { max-height: 460px; overflow: auto; }
+.dt.class-table { min-width: 420px; }
+.dt.class-table.open { min-width: 500px; }
+.class-table thead th { position: sticky; top: 0; z-index: 1; }
+.dt.roomy.class-table th:first-child { width: 160px; }
+.dt.roomy.class-table.open th:first-child { width: 25%; }
+.dt.roomy.class-table th.route { width: 24%; }
+.dt.class-table tbody th.cls { vertical-align: top; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.dt.class-table td.route { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.fold { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; padding: 0; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; cursor: pointer; }

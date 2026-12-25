@@ -214,12 +214,20 @@ function classify(referrer: string, route: string): string {
   return formula.firstEntryClass.otherwise;
 }
 
+// 面接の開催日：かんりくんでは「1次面接予約」のように「・到達日」の付かない列に入っている（到達日は予約した日）
+const eventCols = [...new Set((formula.stages as { attended?: { booked: string[] } }[]).flatMap((s) => s.attended?.booked ?? []))].map((name) => ({ name, i: col(name) }));
+
 const candidates: Candidate[] = [];
 for (const r of body) {
   const milestones: Record<string, string> = {};
   for (const m of milestoneCols) {
     const d = toDate(get(r, m.i));
     if (d) milestones[m.name] = d;
+  }
+  const eventDates: Record<string, string> = {};
+  for (const e of eventCols) {
+    const d = toDate(get(r, e.i));
+    if (d) eventDates[e.name] = d;
   }
   const entryDate = milestones['エントリー'];
   if (!entryDate) continue; // エントリー日が無い行は数えない
@@ -253,6 +261,7 @@ for (const r of body) {
     jobType: latestJobType(jobTypeCols.map((i) => get(r, i))),
     jobTypeHistory: jobTypeCols.length > 1 ? jobTypeCols.map((i) => get(r, i)) : undefined,
     milestones,
+    eventDates,
   });
 }
 candidates.sort((a, b) => a.entryDate.localeCompare(b.entryDate));
@@ -274,4 +283,12 @@ writeFileSync(clientsFile, JSON.stringify(clients, null, 2) + '\n');
 
 const noDev = candidates.filter((c) => c.deviation === null).length;
 console.log(`取り込み: ${candidates.length}人（偏差値が見つからない人: ${noDev}人） → ${outDir}`);
+// 開催日が読めているかを人数だけで確かめる（読めない人は、合否が付くまで参加に数えない）
+for (const e of eventCols) {
+  const booked = candidates.filter((c) => c.milestones[e.name]);
+  const held = booked.filter((c) => c.eventDates?.[e.name]);
+  console.log(
+    `開催日（${e.name}）: 予約 ${booked.length}人のうち ${held.length}人で読めた（${asOf} より前 ${held.filter((c) => c.eventDates![e.name] < asOf).length}人、当日以降 ${held.filter((c) => c.eventDates![e.name] >= asOf).length}人）${e.i < 0 ? '　注意：列が見つからない' : ''}`,
+  );
+}
 console.log(`到達点の列: ${milestoneCols.map((m) => m.name).join('、')}`);
