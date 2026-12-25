@@ -23,13 +23,21 @@ jobs:
       matrix:
         # deploy/cloud-run.json と同じ内容。会社を足すときは両方に書く
         include:
-          - key: DNT
+          # DONUTS様は中途と新卒で担当（コンサル・先方）が別なので、別の会社として別のプロジェクトに置く
+          - key: DNT_MID
             client: donuts-mid
-            project: az-bi-dnt
+            project: az-bi-dnt-mid
             region: asia-northeast1
             service: recruit-bi-api
-            bucket: az-bi-dnt-private
-            runtime_sa: bi-runtime@az-bi-dnt.iam.gserviceaccount.com
+            bucket: az-bi-dnt-mid-private
+            runtime_sa: bi-runtime@az-bi-dnt-mid.iam.gserviceaccount.com
+          - key: DNT_NEW
+            client: donuts-28
+            project: az-bi-dnt-new
+            region: asia-northeast1
+            service: recruit-bi-api
+            bucket: az-bi-dnt-new-private
+            runtime_sa: bi-runtime@az-bi-dnt-new.iam.gserviceaccount.com
     runs-on: ubuntu-latest
     env:
       WIF_PROVIDER: ${{ vars[format('GCP_WIF_PROVIDER_{0}', matrix.key)] }}

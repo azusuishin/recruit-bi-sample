@@ -16,7 +16,7 @@
 | 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
 | 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
 | BIの型と機能の範囲 | ATSデータだけの基本の型に、会社ごとに「＋KPI比較 → ＋予算管理」とオプション（偏差値）を足す。`api/src/features.ts`、初めの値は `clients.json` の `features`、画面の「機能」から変更（自社担当・編集者）。説明は [docs/donuts-mid.md](docs/donuts-mid.md) の0章 |
-| 会社ごとのURL（Cloud Run 版） | DONUTS様は https://az-bi-dnt.web.app （準備中）。会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける。ゼネテック様は Cloudflare 版のまま。手順は [docs/cloud-run.md](docs/cloud-run.md) |
+| 会社ごとのURL（Cloud Run 版） | DONUTS様 中途は https://az-bi-dnt-mid.web.app 、新卒は https://az-bi-dnt-new.web.app （どちらも準備中。担当が別なので別の会社・別のプロジェクト）。会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける。ゼネテック様は Cloudflare 版のまま。手順は [docs/cloud-run.md](docs/cloud-run.md) |
 | 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒）、[docs/donuts-mid.md](docs/donuts-mid.md)（DONUTS様 中途） |
 
 

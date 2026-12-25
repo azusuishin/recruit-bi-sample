@@ -1,15 +1,25 @@
 {
-  "_説明": "Cloud Run 版で公開する会社の一覧（会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける）。接続用の鍵やパスワードは書かない。GitHub の Actions の変数（Variables）に、key を大文字にした名前で入れる：GCP_WIF_PROVIDER_<KEY>、GCP_DEPLOY_SA_<KEY>、FIREBASE_API_KEY_<KEY>。手順は docs/cloud-run.md",
+  "_説明": "Cloud Run 版で公開する会社の一覧（会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける）。接続用の鍵やパスワードは書かない。GitHub の Actions の変数（Variables）に、key を大文字にした名前で入れる：GCP_WIF_PROVIDER_<KEY>、GCP_DEPLOY_SA_<KEY>、FIREBASE_API_KEY_<KEY>。手順は docs/cloud-run.md。DONUTS様は中途と新卒で担当が別なので、別の会社として別のプロジェクトに置く",
   "sites": [
     {
-      "key": "dnt",
+      "key": "dnt_mid",
       "clientId": "donuts-mid",
-      "project": "az-bi-dnt",
-      "url": "https://az-bi-dnt.web.app",
+      "project": "az-bi-dnt-mid",
+      "url": "https://az-bi-dnt-mid.web.app",
       "region": "asia-northeast1",
       "service": "recruit-bi-api",
-      "bucket": "az-bi-dnt-private",
-      "runtimeServiceAccount": "bi-runtime@az-bi-dnt.iam.gserviceaccount.com"
+      "bucket": "az-bi-dnt-mid-private",
+      "runtimeServiceAccount": "bi-runtime@az-bi-dnt-mid.iam.gserviceaccount.com"
+    },
+    {
+      "key": "dnt_new",
+      "clientId": "donuts-28",
+      "project": "az-bi-dnt-new",
+      "url": "https://az-bi-dnt-new.web.app",
+      "region": "asia-northeast1",
+      "service": "recruit-bi-api",
+      "bucket": "az-bi-dnt-new-private",
+      "runtimeServiceAccount": "bi-runtime@az-bi-dnt-new.iam.gserviceaccount.com"
     }
   ]
 }
