@@ -18,13 +18,13 @@
 |---|---|
 | Microsoft側のアプリ | 登録済み。名前「採用BI ログイン」、アズライトの組織（azurite123.onmicrosoft.com）。アカウントの種類は「複数の Entra ID テナント」→「すべてのテナントを許可する」 |
 | ゼネテック用のFirebase（`azu-recruit-bi`） | 設定済み（Microsoft を有効化） |
-| DONUTS用のFirebase（`az-bi-dnt`） | 未設定。Cloud Run 版を公開するときに、下の手順5だけ行う（Microsoft側の戻り先URLは登録済み） |
+| DONUTS用のFirebase（中途 `az-bi-dnt-mid`・新卒 `az-bi-dnt-new`） | 未設定。プロジェクトを分けたため、Microsoft側に登録済みの戻り先URL（`az-bi-dnt`）は使わない。公開するときに、それぞれのプロジェクトで下の手順1・2の戻り先URLの追加と、手順5を行う |
 
 鍵（クライアントシークレット）の期限は2028年12月ごろ。正確な日付は Entra の「証明書とシークレット」で確かめる。
 
 ## 設定の手順（1回だけ）
 
-ゼネテック用のFirebaseと、DONUTS用（`az-bi-dnt`）のFirebaseで行う。Microsoft側のアプリは1つでよい。新しい会社のURL（Firebaseのプロジェクト）を足すときは、手順1・2の戻り先URLの追加と、手順5を行う。
+ゼネテック用のFirebaseと、DONUTS用（`az-bi-dnt-mid`・`az-bi-dnt-new`）のFirebaseで行う。Microsoft側のアプリは1つでよい。新しい会社のURL（Firebaseのプロジェクト）を足すときは、手順1・2の戻り先URLの追加と、手順5を行う。
 
 1. **Firebaseで戻り先のURLを控える**：Firebaseコンソール →「Authentication」→「Sign-in method」→「新しいプロバイダを追加」→「Microsoft」。表示される「コールバックURL」（`https://<プロジェクト>.firebaseapp.com/__/auth/handler`）を、両方のプロジェクトで控える（まだ保存しない）
 2. **Microsoft側でアプリを登録する**：Microsoft Entra管理センター（https://entra.microsoft.com ）→「アプリの登録」→「新規登録」

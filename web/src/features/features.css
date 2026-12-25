@@ -1,0 +1,36 @@
+/* BIの機能の範囲（基本の型＋足していく機能） */
+.feat-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 12px; font-weight: 700; border: 0; white-space: nowrap; }
+.feat-badge.dark { background: #2a2b30; color: #e8e4da; }
+.feat-badge.light { background: #eef1f5; color: #172033; }
+.feat-badge.static { cursor: default; }
+.feat-badge-lab { border-radius: 999px; padding: 1px 7px; font-size: 10.5px; background: #0f766e; color: #fff; }
+.feat-badge.light .feat-badge-lab { background: #0b2f6e; }
+.feat-panel { width: min(920px, 100%); }
+.feat-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.feat-steps li { position: relative; }
+.feat-steps li + li::before { content: '→'; position: absolute; left: -9px; top: 50%; transform: translateY(-50%); color: #b9b3a6; font-size: 14px; z-index: 1; }
+.feat-steps button { width: calc(100% - 12px); margin-left: 6px; min-height: 108px; text-align: left; display: flex; flex-direction: column; gap: 4px; border: 1.5px solid #ddd8cd; background: #fff; border-radius: 12px; padding: 12px 14px; color: var(--f-ink); }
+.feat-steps li:first-child button { margin-left: 0; }
+.feat-steps b { font-size: 14px; }
+.feat-steps small { font-size: 11.5px; color: var(--f-muted); line-height: 1.5; }
+.feat-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: #ece7dc; color: var(--f-muted); font-size: 12px; font-weight: 700; font-family: Inter, sans-serif; }
+.feat-steps li.on button { border-color: var(--f-accent); background: #eef7f5; }
+.feat-steps li.on .feat-num { background: var(--f-accent); color: #fff; }
+.feat-steps li.current button { box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18); }
+.feat-steps li.off button { opacity: 0.45; cursor: not-allowed; background: #faf8f3; }
+.feat-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.feat-opt { display: flex; gap: 12px; align-items: flex-start; border: 1.5px dashed #cfc8b8; border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.feat-opt.on { border-style: solid; border-color: #c97a2e; background: #fdf6ec; }
+.feat-opt input { width: 17px; height: 17px; margin-top: 2px; accent-color: #c97a2e; }
+.feat-opt span { display: flex; flex-direction: column; gap: 2px; }
+.feat-opt small { font-size: 11.5px; color: var(--f-muted); }
+.feat-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.feat-tabs span { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 5px 10px; font-size: 12.5px; font-weight: 700; background: #f1eee7; color: var(--f-ink); }
+.feat-tabs span.new { background: #d9efe9; color: #0b5a54; }
+.feat-tabs span.gone { background: #fde4dc; color: #b3361a; text-decoration: line-through; }
+.feat-tabs em { font-style: normal; font-size: 10.5px; text-decoration: none; display: inline-block; }
+@media (max-width: 760px) {
+  .feat-steps { grid-template-columns: 1fr; gap: 8px; }
+  .feat-steps li + li::before { content: '↓'; left: 50%; top: -12px; transform: translateX(-50%); }
+  .feat-steps button { margin-left: 0; width: 100%; min-height: 0; }
+}

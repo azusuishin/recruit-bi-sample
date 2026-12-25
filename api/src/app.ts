@@ -1,8 +1,9 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { createRateLimiter, handleApi, handleUsers, memoryUserStore, type Permissions, resolveViewer, type UserStore, type VerifyToken, type Viewer } from './core.js';
+import { createRateLimiter, handleApi, handleUsers, memoryUserStore, resolveClientId, type Permissions, resolveViewer, type UserStore, type VerifyToken, type Viewer } from './core.js';
 import type { DataSource } from './data-core.js';
+import { handleSettings, memorySettingsStore, type SettingsStore } from './settings.js';
 
 export type { Permissions, TokenInfo, UserStore, VerifyToken, Viewer } from './core.js';
 
@@ -15,13 +16,15 @@ export function loadPermissions(
 type Authed = Request & { viewer?: Viewer };
 
 /** Cloud Run（Express）用の入り口。中身は core.ts と共通 */
-export function createApp(opts: { verify: VerifyToken; data: DataSource; permissions?: Permissions; users?: UserStore }) {
+export function createApp(opts: { verify: VerifyToken; data: DataSource; permissions?: Permissions; users?: UserStore; settings?: SettingsStore }) {
   const perms = opts.permissions ?? loadPermissions();
   const users = opts.users ?? memoryUserStore();
+  const settings = opts.settings ?? memorySettingsStore();
   const limit = createRateLimiter(perms);
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '10kb' }));
+  // 予算の設定（媒体が多いとき）も入るよう、100kbまで
+  app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -47,10 +50,22 @@ export function createApp(opts: { verify: VerifyToken; data: DataSource; permiss
     res.status(r.status).json(r.body);
   });
 
-  app.get('/api/*', (req: Authed, res: Response) => {
+  // 会社の設定（目標・予算・選考フローの数え方）。読むのは閲覧できる人、変えるのは自社担当・編集者だけ
+  app.all('/api/settings', async (req: Authed, res: Response) => {
+    const viewer = req.viewer!;
+    const role = perms.roles[viewer.role];
+    const requested = typeof req.query.client === 'string' ? req.query.client : typeof req.body?.client === 'string' ? req.body.client : undefined;
+    const clientId = resolveClientId(viewer, role, opts.data, requested);
+    const r = await handleSettings(viewer, role, clientId, req.method, req.body, settings, opts.data);
+    res.set('Cache-Control', 'no-store');
+    res.status(r.status).json(r.body);
+  });
+
+  app.get('/api/*', async (req: Authed, res: Response) => {
     const limited = limit(req.viewer!);
     if (limited) return res.status(limited.status).json(limited.body);
-    const r = handleApi(req.viewer!, req.path.replace(/^\/api\//, ''), req.query as Record<string, unknown>, opts.data, perms);
+    const all = await settings.all(Object.keys(opts.data.clients()));
+    const r = handleApi(req.viewer!, req.path.replace(/^\/api\//, ''), req.query as Record<string, unknown>, opts.data, perms, all);
     res.set('Cache-Control', 'no-store');
     res.status(r.status).json(r.body);
   });

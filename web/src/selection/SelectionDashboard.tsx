@@ -1,7 +1,9 @@
 import { signOut } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { api, type Me } from '../api';
+import { api, type Features, type Me } from '../api';
 import { auth } from '../firebase';
+import FeaturePanel, { FeatureBadge } from '../features/FeaturePanel';
+import FlowPatterns from '../flow/FlowPatterns';
 import MultiSelect from './MultiSelect';
 import PeriodPicker from './PeriodPicker';
 import { InterviewerPage, JobTypePage, RecruitPage, StudentPage } from './pages';
@@ -14,6 +16,7 @@ const PAGES = [
   { hash: 'interviewers', label: '面接官別分析', metric: 'interviewers' },
   { hash: 'jobs', label: '職種別分析', metric: 'jobTypes' },
   { hash: 'students', label: '学生別分析', metric: 'studentBands' },
+  { hash: 'flow', label: '選考フロー', metric: 'flowPatterns' },
   { hash: 'users', label: 'ユーザー管理', metric: '' },
 ] as const;
 type PageHash = (typeof PAGES)[number]['hash'];
@@ -47,7 +50,16 @@ export default function SelectionDashboard({ me }: { me: Me }) {
     api<Options>(`/api/metrics/options?client=${encodeURIComponent(clientId)}`).then(setOpts).catch((e) => setError(e.message));
   }, [clientId]);
 
-  const pages = PAGES.filter((p) => (p.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(p.metric)));
+  // 機能の範囲とオプション（画面で変えたら、読み直さずにすぐ反映する）
+  const [featSaved, setFeatSaved] = useState<Record<string, Features>>({});
+  const [featOpen, setFeatOpen] = useState(false);
+  const features = featSaved[clientId] ?? client.features;
+  const deviation = features.options.includes('deviation');
+  // 学生別分析（偏差値帯）は、オプション「偏差値」を使う会社だけ
+  // 「選考フロー」と「使っている機能」は、出すと決めた会社だけ
+  const showFlow = !!client.showFlowAndFeatures;
+  const pageAllowed = (hash: string) => (hash !== 'students' || deviation) && (hash !== 'flow' || showFlow);
+  const pages = PAGES.filter((p) => (p.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(p.metric) && pageAllowed(p.hash)));
   const current = pages.find((p) => p.hash === page) ? page : 'recruit';
   const q = toQuery(f, clientId);
   const activeCount = Object.values(f.values).reduce((n, l) => n + l.length, 0) + (f.from || f.to ? 1 : 0) + (f.devMin || f.devMax ? 1 : 0);
@@ -57,6 +69,21 @@ export default function SelectionDashboard({ me }: { me: Me }) {
 
   return (
     <div className="sel">
+      {featOpen && (
+        <FeaturePanel
+          clientId={clientId}
+          clientName={client.name.replace(/（サンプル）$/, '') + '様'}
+          features={features}
+          catalog={me.featureCatalog}
+          unavailable={['kpi', 'budget']}
+          tabsFor={(f) => PAGES.filter((p) => p.hash !== 'users' && (p.hash !== 'students' || f.options.includes('deviation'))).map((p) => p.label)}
+          onClose={() => setFeatOpen(false)}
+          onSaved={(f) => {
+            setFeatSaved((m) => ({ ...m, [clientId]: f }));
+            setFeatOpen(false);
+          }}
+        />
+      )}
       <aside className="side" aria-label="ページ">
         <div className="side-brand">
           <div className="side-client">{client.name}</div>
@@ -69,6 +96,11 @@ export default function SelectionDashboard({ me }: { me: Me }) {
             </a>
           ))}
         </nav>
+        {showFlow && (
+          <div className="side-feat">
+            <FeatureBadge features={features} catalog={me.featureCatalog} tone="light" onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />
+          </div>
+        )}
         <div className="side-foot">
           <div className="side-user" title={me.email}>
             {me.email}
@@ -111,7 +143,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
         {current !== 'users' && (
         <section className="filters" aria-label="絞り込み">
           <div className="filters-grid">
-            {FILTER_ORDER.map((k) => {
+            {FILTER_ORDER.filter((k) => k !== 'univGroup' || deviation).map((k) => {
               const d = dim(k);
               return d ? (
                 <MultiSelect key={k} label={d.label} values={d.values} selected={f.values[k] ?? []} onChange={(v) => setDim(k, v)} />
@@ -119,7 +151,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
                 <div key={k} className="ms-btn ghost" />
               );
             })}
-            {dim('dev52') ? (
+            {!deviation ? null : dim('dev52') ? (
               <MultiSelect label="偏差値区分" values={dim('dev52')!.values} selected={f.values.dev52 ?? []} onChange={(v) => setDim('dev52', v)} />
             ) : (
               <div className="ms-btn ghost" />
@@ -131,7 +163,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
               max={opts?.entryRange.to}
               onChange={(from, to) => setF((st) => ({ ...st, from, to }))}
             />
-            <div className="span2">
+            <div className="span2" hidden={!deviation}>
               {opts ? (
                 <RangeSlider
                   label="偏差値"
@@ -156,6 +188,7 @@ export default function SelectionDashboard({ me }: { me: Me }) {
           {current === 'interviewers' && <InterviewerPage q={q} onError={setError} />}
           {current === 'jobs' && <JobTypePage q={q} onError={setError} />}
           {current === 'students' && <StudentPage q={q} onError={setError} />}
+          {current === 'flow' && <FlowPatterns metric="flowPatterns" q={q} clientId={clientId} canEdit={!!me.canEditSettings} onError={setError} tone="sel" />}
           {current === 'users' && <UsersPage myEmail={me.email} />}
         </main>
 

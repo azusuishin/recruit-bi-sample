@@ -12,10 +12,12 @@
 | 手で `wrangler deploy` する？ | しない。個人の Cloudflare アカウントでの公開や、Cloudflare への招待も不要 |
 | `web/.env` は要る？ | 公開には不要（接続情報は Cloudflare のビルドのコマンドで渡している）。手元の確認用に作る場合もコミットしない |
 | `main` に入れてよい人 | 森さん（編集者）。ほかの人はブランチで作業し、プルリクエストで確認を頼む |
-| 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`。GitHub には入れない |
+| 本番の実データはどこ？ | Cloudflare の KV（`recruit-bi-private`）の `clients.json`・`<会社ID>.json`・`users.json`・`settings-<会社ID>.json`（画面から保存した目標・予算・選考フローの数え方）。GitHub には入れない |
 | 実データの入れ替え（取り込み直し） | 森さん側で行う。元のCSVもそこにある |
 | 手元（localhost）の数字が本番と違う | 正常。手元は架空のサンプルデータで動く |
-| 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒） |
+| BIの型と機能の範囲 | ATSデータだけの基本の型に、会社ごとに「＋KPI比較 → ＋予算管理」とオプション（偏差値）を足す。`api/src/features.ts`、初めの値は `clients.json` の `features`、画面の「機能」から変更（自社担当・編集者）。説明は [docs/donuts-mid.md](docs/donuts-mid.md) の0章 |
+| 会社ごとのURL（Cloud Run 版） | DONUTS様 中途は https://az-bi-dnt-mid.web.app 、新卒は https://az-bi-dnt-new.web.app （どちらも準備中。担当が別なので別の会社・別のプロジェクト）。会社ごとに Google Cloud のプロジェクト・URL・置き場を分ける。ゼネテック様は Cloudflare 版のまま。手順は [docs/cloud-run.md](docs/cloud-run.md) |
+| 会社ごとの説明 | [docs/genetec-28.md](docs/genetec-28.md)（ゼネテック様28卒）、[docs/donuts-mid.md](docs/donuts-mid.md)（DONUTS様 中途） |
 
 
 | 部分 | 技術 | ローカル | いまの本番（無料版） | 将来の本番 |
@@ -52,7 +54,9 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 | tanaka@sample-a.test | A社 | 採用担当 | 媒体の費用・採用単価が見えない |
 | sato@sample-a.test | A社 | 上長 | 費用・採用単価まで見える |
 | suzuki@sample-b.test | B社 | 上長 | B社の選考段階（適性検査あり）だけが見える。少人数の媒体は伏せられる |
-| admin@our-company.test | 自社 | 自社担当 | 会社を切り替えて見られる |
+| admin@our-company.test | 自社 | 自社担当 | 会社を切り替えて見られる（新卒と中途は右下で切り替え） |
+| hr@donuts.test | DONUTS様（架空） | 上長 | 中途採用の画面。目標・予算（ダミー）まで見える |
+| staff@donuts.test | DONUTS様（架空） | 採用担当 | 予算と担当者別のタブが出ない |
 
 テスト：`npm test`
 
@@ -75,7 +79,8 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 ## 設計書
 
 - [docs/genetec-28.md](docs/genetec-28.md)：ゼネテック様 28卒の全体像
-- [docs/budget.md](docs/budget.md)：予算管理（設計・要件・仕様、未実装）
+- [docs/budget.md](docs/budget.md)：予算管理（設計・要件・仕様）
+- [docs/donuts-mid.md](docs/donuts-mid.md)：DONUTS様 中途採用（機能解放の3段階、ジョブカンの取り込み）
 
 ## 計算式のルール
 

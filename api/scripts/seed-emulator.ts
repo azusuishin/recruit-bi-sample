@@ -17,6 +17,8 @@ const users = [
   { email: 'suzuki@sample-b.test', role: 'manager', clientId: 'sample-b', name: '鈴木（B社・上長）' },
   { email: 'admin@our-company.test', role: 'admin', clientId: undefined, name: '自社担当' },
   { email: 'editor@our-company.test', role: 'editor', clientId: undefined, name: '編集者' },
+  { email: 'hr@donuts.test', role: 'manager', clientId: 'donuts-mid', name: 'DONUTS様（上長・架空）' },
+  { email: 'staff@donuts.test', role: 'staff', clientId: 'donuts-mid', name: 'DONUTS様（採用担当・架空）' },
   { email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28', name: 'ゼネテック様（上長・架空）' },
 ];
 

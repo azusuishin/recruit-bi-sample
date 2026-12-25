@@ -13,6 +13,8 @@ export interface RoleRule {
   allClients?: boolean;
   /** 画面から閲覧者・編集者を追加・削除できる */
   canManageUsers?: boolean;
+  /** 画面から会社の設定（目標・予算・選考フローの数え方）を変えられる */
+  canEditSettings?: boolean;
 }
 
 export interface MetricContext {
