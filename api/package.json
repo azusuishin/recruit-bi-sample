@@ -13,6 +13,7 @@
     "auto-import": "tsx scripts/auto-import.ts",
     "set-viewer": "tsx scripts/set-viewer.ts",
     "sample:donuts": "tsx scripts/make-sample-donuts.ts",
+    "sample:donuts-28": "tsx scripts/make-sample-donuts-28.ts",
     "import:jobcan": "tsx scripts/import-jobcan.ts"
   },
   "dependencies": {

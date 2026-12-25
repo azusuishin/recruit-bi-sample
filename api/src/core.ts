@@ -2,6 +2,7 @@
  * APIの中身（どこで動かしても同じ）。Cloud Run（Express）とCloudflare Workersの両方から呼ぶ。
  * ここに「誰に・どの会社の・どの数字を返すか」の判断をまとめ、動かす場所ごとの差はログイン確認とデータの読み込みだけにする。
  */
+import { NG_METRICS, type NgPrepared, parseNgQuery } from './clients/donuts-28/newgrad.js';
 import type { DataSource } from './data-core.js';
 import { allows, FEATURE_CATALOG, featuresOf, hasOption } from './features.js';
 import { METRICS, type RoleRule } from './metrics.js';
@@ -158,7 +159,7 @@ export function handleApi(
   if (!m) return deny('見つかりません', 404);
   // 指標名だけを受け付け、グラフ1つ分の数字だけを返す
   const metric = m[1];
-  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric] || MID_METRICS[metric])) {
+  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric] || MID_METRICS[metric] || NG_METRICS[metric])) {
     return deny('この指標を見る権限がありません');
   }
   const clientId = resolveClient(typeof query.client === 'string' ? query.client : undefined);
@@ -187,6 +188,19 @@ export function handleApi(
       status: 200,
       body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, settings: cs, query: extra, features })),
     };
+  }
+
+  // 新卒（ジョブカン、DONUTS様 28卒）の画面
+  const newgrad = data.newgrad(clientId);
+  if (newgrad) {
+    if (!NG_METRICS[metric]) return deny('この指標を見る権限がありません');
+    const q = parseNgQuery(query, newgrad);
+    const extra = extraQuery(query);
+    const minCellSize = role.allClients ? 0 : (clients[clientId].minCellSize ?? perms.minCellSize);
+    const cs = settings[clientId];
+    console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters: q }));
+    const key = JSON.stringify([metric, minCellSize, extra, cs?.updatedAt ?? '', q]);
+    return { status: 200, body: cachedAnswer(newgrad, key, () => NG_METRICS[metric]({ p: newgrad, q, minCellSize, flow: cs?.flow, query: extra })) };
   }
 
   // 新卒の選考状況の画面：絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
@@ -257,7 +271,7 @@ function extraQuery(q: Record<string, unknown>): Record<string, unknown> {
  */
 const answerCache = new WeakMap<object, Map<string, unknown>>();
 const ANSWER_CACHE_MAX = 300;
-function cachedAnswer(data: Prepared | MidPrepared, key: string, compute: () => unknown): unknown {
+function cachedAnswer(data: Prepared | MidPrepared | NgPrepared, key: string, compute: () => unknown): unknown {
   let cache = answerCache.get(data);
   if (!cache) answerCache.set(data, (cache = new Map()));
   if (cache.has(key)) {
