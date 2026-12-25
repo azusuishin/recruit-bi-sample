@@ -24,7 +24,8 @@ export interface ClientSettings {
 
 export interface SettingsStore {
   /** 会社ごとの設定をまとめて読む */
-  all(clientIds: string[]): Promise<Record<string, ClientSettings>>;
+  /** fresh：覚えておいた内容を使わず、置き場から読み直す（保存の直前に使う） */
+  all(clientIds: string[], fresh?: boolean): Promise<Record<string, ClientSettings>>;
   save(clientId: string, s: ClientSettings): Promise<void>;
 }
 
@@ -105,7 +106,8 @@ export async function handleSettings(
 ): Promise<Result> {
   if (!role) return deny('権限が設定されていません');
   if (!clientId || !data.clients()[clientId]) return deny('この会社のデータを見る権限がありません');
-  const current = (await store.all([clientId]))[clientId] ?? {};
+  // 変更するときは、置き場から読み直した最新の設定に重ねる（ほかの人が直した別の種類・年度を消さないため）
+  const current = (await store.all([clientId], method !== 'GET'))[clientId] ?? {};
   const view = (s: ClientSettings) => ({
     status: 200,
     body: { settings: role.canSeeCost ? s : { ...s, budget: undefined }, canEdit: !!role.canEditSettings },

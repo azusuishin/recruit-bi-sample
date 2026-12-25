@@ -54,8 +54,8 @@ async function verify(token: string, projectId: string): Promise<TokenInfo> {
 let usersCache: { at: number; list: UserEntry[] } | null = null;
 function kvUserStore(env: Env): UserStore {
   return {
-    async list() {
-      if (usersCache && Date.now() - usersCache.at < 30_000) return usersCache.list;
+    async list(fresh) {
+      if (!fresh && usersCache && Date.now() - usersCache.at < 30_000) return usersCache.list;
       const list = ((env.PRIVATE ? await env.PRIVATE.get('users.json', 'json') : null) ?? []) as UserEntry[];
       usersCache = { at: Date.now(), list };
       return list;
@@ -72,11 +72,11 @@ function kvUserStore(env: Env): UserStore {
 const settingsCache = new Map<string, { at: number; value: ClientSettings | null }>();
 function kvSettingsStore(env: Env): SettingsStore {
   return {
-    async all(ids) {
+    async all(ids, fresh) {
       const out: Record<string, ClientSettings> = {};
       for (const id of ids) {
         let c = settingsCache.get(id);
-        if (!c || Date.now() - c.at > 30_000) {
+        if (fresh || !c || Date.now() - c.at > 30_000) {
           c = { at: Date.now(), value: env.PRIVATE ? ((await env.PRIVATE.get(`settings-${id}.json`, 'json')) as ClientSettings | null) : null };
           settingsCache.set(id, c);
         }

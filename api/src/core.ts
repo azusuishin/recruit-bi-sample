@@ -45,7 +45,8 @@ export interface UserEntry {
   addedAt: string;
 }
 export interface UserStore {
-  list(): Promise<UserEntry[]>;
+  /** fresh：覚えておいた一覧を使わず、置き場から読み直す（保存の直前に使う。別の台で足した人を消さないため） */
+  list(fresh?: boolean): Promise<UserEntry[]>;
   save(list: UserEntry[]): Promise<void>;
 }
 
@@ -334,7 +335,8 @@ export async function handleUsers(
 ): Promise<ApiResult> {
   const role = perms.roles[viewer.role];
   if (!role?.canManageUsers) return deny('閲覧者を管理する権限がありません');
-  const list = await store.list();
+  // 変更するときは、置き場から読み直した最新の一覧に足す（古い一覧に足して書き戻すと、ほかの人の追加が消える）
+  const list = await store.list(method !== 'GET');
   const roles = Object.entries(perms.roles).map(([key, r]) => ({ key, label: r.label, allClients: !!r.allClients }));
   const clients = Object.entries(data.clients()).map(([id, c]) => ({ id, name: c.name }));
   const view = (l: UserEntry[]) => ({ status: 200, body: { users: [...l].sort((a, b) => a.email.localeCompare(b.email)), roles, clients } });
