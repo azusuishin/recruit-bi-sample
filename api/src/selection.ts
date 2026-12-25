@@ -59,25 +59,24 @@ export interface Formula {
 
 /** 面接の「参加」を「予約 − 不参加」で数える決まり。開催日の翌日から参加として数える */
 export interface AttendedRule {
-  /** 予約の到達点（開催日も同じ名前で持つ） */
+  /** 予約の列の名前（開催日が入っている、「・到達日」の付かない列） */
   booked: string[];
   /** 不参加の到達点 */
   absent: string;
 }
 
 /**
- * 面接に参加したものとして数えるか。
+ * 面接に参加したものとして数えるか（予約 − 不参加）。
+ * 予約は「1次面接予約」などの列にある開催日で見る。「1次面接予約・到達日」（予約した日）は使わない。
  * 開催日がデータ基準日より前で、不参加が付いていなければ参加。当日はまだ予約のまま。
- * 予約が複数あるとき（オンライン→対面など）は、一番新しい予約で見る。不参加のあとに予約し直した人は、新しい予約の開催日で見る。
+ * 不参加が付いていても、今の選考段階が予約に戻っている人は、予約し直したものとして開催日で見る。
+ * 予約の列が複数あるとき（最終のオンラインと対面）は、今の選考段階の予約、無ければ開催日の遅いほうで見る。
  */
-export function attendedByDate(rule: AttendedRule, c: Pick<Candidate, 'milestones' | 'eventDates'>, asOf: string): boolean {
-  const latest = rule.booked
-    .filter((b) => c.milestones[b])
-    .map((b) => ({ bookedAt: c.milestones[b], heldOn: c.eventDates?.[b] ?? '' }))
-    .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt) || b.heldOn.localeCompare(a.heldOn))[0];
-  if (!latest || !latest.heldOn || latest.heldOn >= asOf) return false;
-  const absentAt = c.milestones[rule.absent];
-  return !absentAt || latest.bookedAt > absentAt;
+export function attendedByDate(rule: AttendedRule, c: Pick<Candidate, 'milestones' | 'eventDates' | 'status'>, asOf: string): boolean {
+  const dates = c.eventDates ?? {};
+  const heldOn = dates[c.status] && rule.booked.includes(c.status) ? dates[c.status] : rule.booked.map((b) => dates[b] ?? '').sort().at(-1);
+  if (!heldOn || heldOn >= asOf) return false;
+  return !c.milestones[rule.absent] || rule.booked.includes(c.status);
 }
 
 /** 会社名の書き方の揺れ（全角半角・空白・株式会社の有無・担当者名の括弧書き）をそろえる */

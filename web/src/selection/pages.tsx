@@ -193,41 +193,25 @@ function SegCells({ row, shown, columns }: { row: SegRow; shown: SegRow[]; colum
   );
 }
 
-/** 初回エントリー分類の表。分類ごとに、初回エントリー経路の内訳を開いたり折りたたんだりできる（最初は開いておく） */
+/** 初回エントリー分類の表。見出しの −／＋ で「初回エントリー経路」の列ごと折りたたむ（最初は開いておく） */
 function ClassTable({ rows, columns }: { rows: SegClassRow[]; columns: SegColumns }) {
-  const [closed, setClosed] = useState<Set<string>>(new Set());
-  const names = rows.filter((r) => r.routes?.length).map((r) => r.name);
-  const allClosed = names.length > 0 && names.every((n) => closed.has(n));
-  const toggle = (name: string) =>
-    setClosed((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
-  // 開いている分類は経路の行、折りたたんだ分類は合計の1行を出す
-  const groups = rows.map((r) => ({ cls: r, open: !!r.routes?.length && !closed.has(r.name) }));
-  const shown = groups.flatMap((g) => (g.open ? g.cls.routes! : [g.cls]));
+  const [open, setOpen] = useState(true);
+  // 開いているときは経路の行、折りたたむと分類ごとの1行を出す
+  const groups = rows.map((r) => ({ name: r.name, lines: (open && r.routes?.length ? r.routes : [r]) as SegRow[], byRoute: open && !!r.routes?.length }));
+  const shown = groups.flatMap((g) => g.lines);
   return (
     <div className="card flush">
       <div className="tbl-wrap class-scroll">
-        <table className="dt roomy class-table">
+        <table className={`dt roomy class-table${open ? ' open' : ''}`}>
           <thead>
             <tr>
               <th>
-                {names.length > 0 && (
-                  <button
-                    type="button"
-                    className="fold"
-                    aria-expanded={!allClosed}
-                    aria-label={allClosed ? '経路の内訳をすべて開く' : '経路の内訳をすべて折りたたむ'}
-                    onClick={() => setClosed(allClosed ? new Set() : new Set(names))}
-                  >
-                    {allClosed ? '＋' : '−'}
-                  </button>
-                )}
+                <button type="button" className="fold" aria-expanded={open} aria-label={`初回エントリー経路の列を${open ? '折りたたむ' : '開く'}`} onClick={() => setOpen(!open)}>
+                  {open ? '−' : '＋'}
+                </button>
                 初回エントリー分類
               </th>
-              <th className="route">初回エントリー経路</th>
+              {open && <th className="route">初回エントリー経路</th>}
               {columns.map((c) => (
                 <th key={c.key} className="num">
                   <HeadLabel text={c.label} />
@@ -240,37 +224,21 @@ function ClassTable({ rows, columns }: { rows: SegClassRow[]; columns: SegColumn
               </th>
             </tr>
           </thead>
-          {groups.map(({ cls, open }) => {
-            const lines: SegRow[] = open ? cls.routes! : [cls];
-            return (
-              <tbody key={cls.name}>
-                {lines.map((line, i) => (
-                  <tr key={line.name}>
-                    {i === 0 && (
-                      <th scope="rowgroup" rowSpan={lines.length} className="cls">
-                        {cls.routes?.length ? (
-                          <button
-                            type="button"
-                            className="fold"
-                            aria-expanded={open}
-                            aria-label={`${cls.name}の経路の内訳を${open ? '折りたたむ' : '開く'}`}
-                            onClick={() => toggle(cls.name)}
-                          >
-                            {open ? '−' : '＋'}
-                          </button>
-                        ) : null}
-                        {cls.name}
-                      </th>
-                    )}
-                    <td className="route">
-                      {open ? line.name : cls.routes ? <span className="muted">合計（{cls.routes.length}経路）</span> : null}
-                    </td>
-                    <SegCells row={line} shown={shown} columns={columns} />
-                  </tr>
-                ))}
-              </tbody>
-            );
-          })}
+          {groups.map((g) => (
+            <tbody key={g.name}>
+              {g.lines.map((line, i) => (
+                <tr key={line.name}>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowSpan={g.lines.length} className="cls">
+                      {g.name}
+                    </th>
+                  )}
+                  {open && <td className="route">{g.byRoute ? line.name : null}</td>}
+                  <SegCells row={line} shown={shown} columns={columns} />
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>
     </div>
