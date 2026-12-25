@@ -27,14 +27,21 @@ test('機能の範囲：右の範囲を選ぶと左の機能も使え、オプ�
   assert.deepEqual(featuresOf({ features: { range: 'xx' } }), { range: 'ats', options: [] }, 'おかしな値なら基本の型');
 });
 
+test('新卒の画面は、機能の設定が無くても偏差値を使える（前から公開している会社の画面を変えない）', () => {
+  assert.deepEqual(featuresOf({ dashboard: 'selection' }), { range: 'ats', options: ['deviation'] });
+  assert.deepEqual(featuresOf({ dashboard: 'mid' }), { range: 'ats', options: [] }, '中途は今までどおり基本の型');
+  assert.deepEqual(featuresOf({ dashboard: 'selection', features: { range: 'ats', options: [] } }), { range: 'ats', options: [] }, '使わないと書いた会社では使わない');
+  assert.deepEqual(featuresOf({ dashboard: 'selection' }, { range: 'ats', options: [] }), { range: 'ats', options: [] }, '画面で外したら使わない');
+});
+
 const viewers: Record<string, Viewer> = {
   'd-manager': { uid: '1', email: 'hr@donuts.test', role: 'manager', clientId: 'donuts-mid' },
   editor: { uid: '2', email: 'editor@our-company.test', role: 'editor' },
   'g-manager': { uid: '3', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
 };
-async function withServer(fn: (call: (method: string, p: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>) {
+async function withServer(fn: (call: (method: string, p: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>, data = jsonDataSource()) {
   const app = createApp({
-    data: jsonDataSource(),
+    data,
     settings: memorySettingsStore(),
     verify: async (token) => {
       const v = viewers[token];
@@ -58,6 +65,20 @@ async function withServer(fn: (call: (method: string, p: string, who: string, bo
     server.close();
   }
 }
+
+test('ゼネテック様の会社一覧に features が無くても、学生別分析と偏差値の絞り込みが使える', () => {
+  const base = jsonDataSource();
+  const { features: _omit, ...genetec } = base.clients()['genetec-28'];
+  const noFeatures = { ...base, clients: () => ({ ...base.clients(), 'genetec-28': genetec }) };
+  return withServer(async (call) => {
+    const me = await call('GET', '/api/me', 'g-manager');
+    assert.deepEqual(me.body.clients[0].features.options, ['deviation']);
+    assert.equal((await call('GET', '/api/metrics/studentBands', 'g-manager')).status, 200);
+    const all = await call('GET', '/api/metrics/studentBands', 'g-manager');
+    const narrowed = await call('GET', '/api/metrics/studentBands?devMin=60', 'g-manager');
+    assert.notDeepEqual(narrowed.body, all.body, '偏差値の絞り込みが効く');
+  }, noFeatures);
+});
 
 test('範囲を「ATSデータのみ」に戻すと、目標・予算・学歴の数字は返らない。戻せばまた返る', () =>
   withServer(async (call) => {

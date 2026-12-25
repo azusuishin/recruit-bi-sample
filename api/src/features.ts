@@ -46,13 +46,19 @@ export function allows(f: Features, metric: string): boolean {
 
 export const hasOption = (f: Features, o: OptionKey) => f.options.includes(o);
 
-/** 会社の機能：画面で保存したもの → clients.json の features → 基本の型 */
-export function featuresOf(info: { features?: unknown } | undefined, saved?: unknown): Features {
+/**
+ * 新卒の選考状況の画面で、機能の設定が無いときの型。
+ * この設定ができる前から公開している会社（ゼネテック様）の「学生別分析」と偏差値の絞り込みが、消えないようにする
+ */
+export const SELECTION_BASE_FEATURES: Features = { range: 'ats', options: ['deviation'] };
+
+/** 会社の機能：画面で保存したもの → clients.json の features → 基本の型（新卒の画面は偏差値つき） */
+export function featuresOf(info: { features?: unknown; dashboard?: string } | undefined, saved?: unknown): Features {
   for (const v of [saved, info?.features]) {
     const f = checkFeatures(v);
     if (typeof f !== 'string') return f;
   }
-  return BASE_FEATURES;
+  return info?.dashboard === 'selection' ? SELECTION_BASE_FEATURES : BASE_FEATURES;
 }
 
 export function checkFeatures(v: unknown): Features | string {
