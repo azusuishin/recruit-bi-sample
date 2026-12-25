@@ -5,6 +5,7 @@ import Dashboard from './Dashboard';
 import { setViewerFavicon } from './favicon';
 import { auth } from './firebase';
 import Login from './Login';
+import MidDashboard from './mid/MidDashboard';
 import SelectionDashboard from './selection/SelectionDashboard';
 
 export default function App() {
@@ -40,6 +41,49 @@ function Home() {
       </div>
     );
   if (!me) return <div className="loading">読み込み中…</div>;
-  if (me.clients.some((c) => c.dashboard === 'selection')) return <SelectionDashboard me={me} />;
+  return <Screens me={me} />;
+}
+
+/**
+ * 会社の画面の種類（新卒の選考状況／中途採用）ごとに画面を選ぶ。
+ * 自社担当のように種類の違う会社を見られる人には、右下に切り替えを出す。
+ */
+function Screens({ me }: { me: Me }) {
+  const kinds = [...new Set(me.clients.map((c) => c.dashboard))].filter((k) => k !== 'monthly');
+  const [kind, setKind] = useState(() => (new URLSearchParams(window.location.search).get('screen') === 'mid' && kinds.includes('mid') ? 'mid' : kinds[0]));
+  const switcher =
+    kinds.length > 1 ? (
+      <label className="screen-switch">
+        画面
+        <select
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value as typeof kind;
+            setKind(k);
+            window.history.replaceState(null, '', `?screen=${k}`);
+          }}
+        >
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {k === 'mid' ? '中途採用' : '新卒採用'}（{me.clients.filter((c) => c.dashboard === k).map((c) => c.name.replace(/株式会社|（サンプル）/g, '')).join('・')}）
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
+  if (kind === 'mid')
+    return (
+      <>
+        <MidDashboard me={me} />
+        {switcher}
+      </>
+    );
+  if (kind === 'selection')
+    return (
+      <>
+        <SelectionDashboard me={me} />
+        {switcher}
+      </>
+    );
   return <Dashboard />;
 }
