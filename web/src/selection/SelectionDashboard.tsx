@@ -56,7 +56,9 @@ export default function SelectionDashboard({ me }: { me: Me }) {
   const features = featSaved[clientId] ?? client.features;
   const deviation = features.options.includes('deviation');
   // 学生別分析（偏差値帯）は、オプション「偏差値」を使う会社だけ
-  const pageAllowed = (hash: string) => hash !== 'students' || deviation;
+  // 「選考フロー」と「使っている機能」は、出すと決めた会社だけ
+  const showFlow = !!client.showFlowAndFeatures;
+  const pageAllowed = (hash: string) => (hash !== 'students' || deviation) && (hash !== 'flow' || showFlow);
   const pages = PAGES.filter((p) => (p.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(p.metric) && pageAllowed(p.hash)));
   const current = pages.find((p) => p.hash === page) ? page : 'recruit';
   const q = toQuery(f, clientId);
@@ -94,9 +96,11 @@ export default function SelectionDashboard({ me }: { me: Me }) {
             </a>
           ))}
         </nav>
-        <div className="side-feat">
-          <FeatureBadge features={features} catalog={me.featureCatalog} tone="light" onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />
-        </div>
+        {showFlow && (
+          <div className="side-feat">
+            <FeatureBadge features={features} catalog={me.featureCatalog} tone="light" onClick={me.canEditSettings ? () => setFeatOpen(true) : undefined} />
+          </div>
+        )}
         <div className="side-foot">
           <div className="side-user" title={me.email}>
             {me.email}

@@ -136,7 +136,7 @@ export function handleApi(
         const info = clients[id];
         const dashboard = info.dashboard ?? 'monthly';
         const months = dashboard === 'monthly' ? Object.keys(data.client(id)?.months ?? {}).sort() : [];
-        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months, features: featuresOf(info, settings[id]?.features) };
+        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months, features: featuresOf(info, settings[id]?.features), showFlowAndFeatures: !!info.showFlowAndFeatures };
       });
     return {
       status: 200,
@@ -193,6 +193,7 @@ export function handleApi(
   const selection = data.selection(clientId);
   if (selection) {
     if (!SELECTION_METRICS[metric]) return deny('この指標を見る権限がありません');
+    if (metric === 'flowPatterns' && !clients[clientId].showFlowAndFeatures) return deny('この会社では、この機能はまだ使っていません');
     const filters = parseFilters(query);
     // オプション「偏差値」を使わない会社では、偏差値の絞り込みを受け付けない
     if (!hasOption(features, 'deviation')) {

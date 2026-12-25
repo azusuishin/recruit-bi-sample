@@ -42,9 +42,9 @@ const viewers: Record<string, Viewer> = {
   'g-manager': { uid: '4', email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28' },
 };
 
-async function withServer(fn: (call: (method: string, path: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>) {
+async function withServer(fn: (call: (method: string, path: string, who: string, body?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>, data = jsonDataSource()) {
   const app = createApp({
-    data: jsonDataSource(),
+    data,
     settings: memorySettingsStore(),
     verify: async (token) => {
       const v = viewers[token];
@@ -126,10 +126,22 @@ test('選考フロー：保存前のプレビューと、保存した数え方',
     assert.equal(saved.body.patternCount, pv.body.patternCount);
   }));
 
-test('新卒（ゼネテック様）の選考フロー：説明会・面接の到達日から並びを作る', () =>
+test('ゼネテック様には「使っている機能」と「選考フロー」を出さない（前からの画面を変えない）', () =>
   withServer(async (call) => {
+    const me = await call('GET', '/api/me', 'g-manager');
+    assert.equal(me.body.clients[0].showFlowAndFeatures, false);
+    assert.equal((await call('GET', '/api/metrics/flowPatterns', 'g-manager')).status, 403);
+    assert.equal((await call('GET', '/api/metrics/progress', 'g-manager')).status, 200, '今までの数字は今までどおり返す');
+  }));
+
+test('新卒で選考フローを出すと決めた会社：説明会・面接の到達日から並びを作る', () => {
+  const base = jsonDataSource();
+  const shown = { ...base, clients: () => ({ ...base.clients(), 'genetec-28': { ...base.clients()['genetec-28'], showFlowAndFeatures: true } }) };
+  return withServer(async (call) => {
+    assert.equal((await call('GET', '/api/me', 'g-manager')).body.clients[0].showFlowAndFeatures, true);
     const r = await call('GET', '/api/metrics/flowPatterns', 'g-manager');
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.kinds.map((k: { name: string }) => k.name), ['説明会', '1次面接', '2次面接', '最終面接']);
     assert.ok(r.body.patternCount > 0);
-  }));
+  }, shown);
+});

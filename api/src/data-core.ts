@@ -30,6 +30,11 @@ export interface ClientInfo {
   minCellSize?: number;
   /** 使う機能の範囲とオプションの初めの値（features.ts）。画面から変えたものは会社の設定の方を使う */
   features?: Features;
+  /**
+   * selection のとき：左メニューに「使っている機能」と「選考フロー」を出すか。
+   * 書いていなければ出さない（前から公開しているゼネテック様の画面を変えないため）
+   */
+  showFlowAndFeatures?: boolean;
 }
 
 export interface DataSource {

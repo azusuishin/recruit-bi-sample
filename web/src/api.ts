@@ -49,7 +49,7 @@ export interface Me {
   canManageUsers?: boolean;
   /** 目標・予算・選考フローの数え方を画面から変えられる */
   canEditSettings?: boolean;
-  clients: { id: string; name: string; dashboard: 'monthly' | 'selection' | 'mid'; cohortLabel: string; months: string[]; features: Features }[];
+  clients: { id: string; name: string; dashboard: 'monthly' | 'selection' | 'mid'; cohortLabel: string; months: string[]; features: Features; showFlowAndFeatures?: boolean }[];
   featureCatalog: FeatureCatalog;
 }
 
