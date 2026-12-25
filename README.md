@@ -22,7 +22,7 @@
 | --- | --- | --- | --- | --- |
 | 画面 | React＋ECharts（`web/`） | Vite（http://localhost:5173） | Cloudflare Workers（`worker/`） | Firebase Hosting |
 | API | `api/src/core.ts`（共通） | Express（http://localhost:8080） | Cloudflare Workers（`worker/`） | Cloud Run |
-| ログイン | Firebase Authentication（Google・IDとパスワード） | Firebaseエミュレーター | Firebase Authentication | 同左 |
+| ログイン | Firebase Authentication（Google・Microsoft・IDとパスワード） | Firebaseエミュレーター | Firebase Authentication | 同左 |
 | データ | 氏名なしの取り込み済みJSON | 架空データ（`api/data/sample/`） | Cloudflare KV | BigQuery＋Dataform |
 
 ## 守りの仕組み（ここを崩さないこと）
