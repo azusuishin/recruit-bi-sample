@@ -3,8 +3,11 @@
  * ここに「誰に・どの会社の・どの数字を返すか」の判断をまとめ、動かす場所ごとの差はログイン確認とデータの読み込みだけにする。
  */
 import type { DataSource } from './data-core.js';
+import { allows, FEATURE_CATALOG, featuresOf, hasOption } from './features.js';
 import { METRICS, type RoleRule } from './metrics.js';
-import { applyFilters, parseFilters, SELECTION_METRICS } from './selection.js';
+import type { ClientSettings } from './settings.js';
+import { MID_METRICS, type MidPrepared, parseMidFilters } from './midcareer.js';
+import { applyFilters, type Filters, parseFilters, type Prepared, SELECTION_METRICS, selectionFlow } from './selection.js';
 
 /** ログイン済みの証明（Firebase Authenticationのトークン）から分かる閲覧者の情報 */
 export interface Viewer {
@@ -116,22 +119,12 @@ export function handleApi(
   query: Record<string, unknown>,
   data: DataSource,
   perms: Permissions,
+  /** 画面から保存した会社ごとの設定（目標・予算・選考フローの数え方） */
+  settings: Record<string, ClientSettings> = {},
 ): ApiResult {
   const role = perms.roles[viewer.role];
   const clients = data.clients();
-
-  /** どの会社のデータを見せるかは、ブラウザの指定ではなく証明の中身で決める */
-  function resolveClient(requested?: string): string | null {
-    if (!role) return null;
-    if (role.allClients) {
-      const id = requested ?? Object.keys(clients)[0];
-      return clients[id] ? id : null;
-    }
-    if (!viewer.clientId || !clients[viewer.clientId]) return null;
-    // 自社担当以外が別の会社を指定してきても、証明に書かれた会社しか使わない
-    if (requested && requested !== viewer.clientId) return null;
-    return viewer.clientId;
-  }
+  const resolveClient = (requested?: string) => resolveClientId(viewer, role, data, requested);
 
   if (path === 'me') {
     if (!role) return deny(viewer.unverified ? 'メールアドレスの確認が済んでいません。届いた確認メールのリンクを開いてから、もう一度ログインしてください' : '権限が設定されていません');
@@ -142,7 +135,7 @@ export function handleApi(
         const info = clients[id];
         const dashboard = info.dashboard ?? 'monthly';
         const months = dashboard === 'monthly' ? Object.keys(data.client(id)?.months ?? {}).sort() : [];
-        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months };
+        return { id, name: info.name, dashboard, cohortLabel: info.cohortLabel ?? '', months, features: featuresOf(info, settings[id]?.features) };
       });
     return {
       status: 200,
@@ -153,7 +146,9 @@ export function handleApi(
         metrics: role.metrics,
         canSeeCost: role.canSeeCost,
         canManageUsers: !!role.canManageUsers,
+        canEditSettings: !!role.canEditSettings,
         clients: list,
+        featureCatalog: FEATURE_CATALOG,
       },
     };
   }
@@ -162,20 +157,58 @@ export function handleApi(
   if (!m) return deny('見つかりません', 404);
   // 指標名だけを受け付け、グラフ1つ分の数字だけを返す
   const metric = m[1];
-  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric])) {
+  if (!role || !role.metrics.includes(metric) || !(METRICS[metric] || SELECTION_METRICS[metric] || MID_METRICS[metric])) {
     return deny('この指標を見る権限がありません');
   }
   const clientId = resolveClient(typeof query.client === 'string' ? query.client : undefined);
   if (!clientId) return deny('この会社のデータを見る権限がありません');
+  // その会社で使っていない機能（範囲の外・オプション無し）の指標は返さない
+  const features = featuresOf(clients[clientId], settings[clientId]?.features);
+  if (!allows(features, metric)) return deny('この会社では、この機能はまだ使っていません');
+
+  // 中途採用の画面：年度と絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
+  const mid = data.mid(clientId);
+  if (mid) {
+    if (!MID_METRICS[metric]) return deny('この指標を見る権限がありません');
+    // 予算（費用）は、費用を見られる権限の人にだけ返す
+    if (metric === 'midBudget' && !role.canSeeCost) return deny('この指標を見る権限がありません');
+    const filters = parseMidFilters(query);
+    if (!hasOption(features, 'deviation')) {
+      delete filters.values.devBand;
+      delete filters.values.uniGroup;
+    }
+    const extra = extraQuery(query);
+    const minCellSize = role.allClients ? 0 : (clients[clientId].minCellSize ?? perms.minCellSize);
+    const cs = settings[clientId];
+    console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
+    const key = JSON.stringify([metric, minCellSize, role.canSeeCost, extra, cs?.updatedAt ?? '', features, filters.fy ?? '', sortedValues(filters.values)]);
+    return {
+      status: 200,
+      body: cachedAnswer(mid, key, () => MID_METRICS[metric]({ p: mid, f: filters, minCellSize, canSeeCost: role.canSeeCost, settings: cs, query: extra, features })),
+    };
+  }
 
   // 新卒の選考状況の画面：絞り込み条件を受け取り、グラフ1つ分の集計だけを返す
   const selection = data.selection(clientId);
   if (selection) {
     if (!SELECTION_METRICS[metric]) return deny('この指標を見る権限がありません');
     const filters = parseFilters(query);
+    // オプション「偏差値」を使わない会社では、偏差値の絞り込みを受け付けない
+    if (!hasOption(features, 'deviation')) {
+      delete filters.devMin;
+      delete filters.devMax;
+      delete filters.values.dev52;
+      delete filters.values.univGroup;
+    }
     const minCellSize = role.allClients ? 0 : perms.minCellSize;
     console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, filters }));
-    return { status: 200, body: SELECTION_METRICS[metric]({ p: selection, rows: applyFilters(selection, filters), minCellSize }) };
+    if (metric === 'flowPatterns') {
+      const extra = extraQuery(query);
+      const cs = settings[clientId];
+      const key = JSON.stringify([metric, minCellSize, extra, cs?.updatedAt ?? '', sortedValues(filters.values), filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+      return { status: 200, body: cachedAnswer(selection, key, () => selectionFlow(selection, applyFilters(selection, filters), cs?.flow, extra, minCellSize)) };
+    }
+    return { status: 200, body: cachedMetric(selection, metric, filters, minCellSize) };
   }
   if (!METRICS[metric]) return deny('この指標を見る権限がありません');
   const client = data.client(clientId)!;
@@ -185,6 +218,70 @@ export function handleApi(
   // 閲覧の記録（誰が・いつ・どの会社の・何を見たか）
   console.log(JSON.stringify({ type: 'view', uid: viewer.uid, email: viewer.email, clientId, metric, month }));
   return { status: 200, body: METRICS[metric]({ client, info: clients[clientId], month, role, minCellSize: perms.minCellSize }) };
+}
+
+/** どの会社のデータを見せるかは、ブラウザの指定ではなく証明の中身で決める */
+export function resolveClientId(viewer: Viewer, role: RoleRule | undefined, data: DataSource, requested?: string): string | null {
+  const clients = data.clients();
+  if (!role) return null;
+  if (role.allClients) {
+    const id = requested ?? Object.keys(clients)[0];
+    return clients[id] ? id : null;
+  }
+  if (!viewer.clientId || !clients[viewer.clientId]) return null;
+  // 自社担当以外が別の会社を指定してきても、証明に書かれた会社しか使わない
+  if (requested && requested !== viewer.clientId) return null;
+  return viewer.clientId;
+}
+
+/** 指標ごとの追加の指定（一覧の種類、選考フローのプレビュー）だけを取り出す。長さと数を制限する */
+function extraQuery(q: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (typeof q.view === 'string') out.view = q.view.slice(0, 20);
+  if (q.preview === '1') {
+    out.preview = '1';
+    for (const k of ['counted', 'merge']) {
+      const v = q[k];
+      out[k] = (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === 'string' && x.length <= 60).slice(0, 60).sort();
+    }
+  }
+  return out;
+}
+
+/**
+ * 同じデータ・同じ指標・同じ絞り込み・同じ伏せ方の答えは、しばらく取っておいて計算し直さない。
+ * データが読み直されると（Prepared が新しくなると）古い答えは自然に捨てられる。
+ * 答えは会社のデータごとに分けて持つので、ほかの会社の人に返ることはない。
+ */
+const answerCache = new WeakMap<object, Map<string, unknown>>();
+const ANSWER_CACHE_MAX = 300;
+function cachedAnswer(data: Prepared | MidPrepared, key: string, compute: () => unknown): unknown {
+  let cache = answerCache.get(data);
+  if (!cache) answerCache.set(data, (cache = new Map()));
+  if (cache.has(key)) {
+    const hit = cache.get(key);
+    cache.delete(key);
+    cache.set(key, hit); // 最近使ったものを後ろへ
+    return hit;
+  }
+  const body = compute();
+  cache.set(key, body);
+  if (cache.size > ANSWER_CACHE_MAX) cache.delete(cache.keys().next().value!);
+  return body;
+}
+
+/** 絞り込みの値を、並び順に関係なく同じ形にする（答えを取っておくときの目印） */
+function sortedValues(values: Record<string, string[] | undefined>) {
+  return Object.fromEntries(
+    Object.entries(values)
+      .map(([k, v]) => [k, [...(v ?? [])].sort()] as [string, string[]])
+      .sort((x, y) => x[0].localeCompare(y[0])),
+  );
+}
+
+function cachedMetric(p: Prepared, metric: string, filters: Filters, minCellSize: number): unknown {
+  const key = JSON.stringify([metric, minCellSize, sortedValues(filters.values), filters.from ?? '', filters.to ?? '', filters.devMin ?? '', filters.devMax ?? '']);
+  return cachedAnswer(p, key, () => SELECTION_METRICS[metric]({ p, rows: applyFilters(p, filters), minCellSize }));
 }
 
 /**
