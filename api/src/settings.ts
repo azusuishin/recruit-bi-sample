@@ -9,6 +9,7 @@ import { checkFeatures, type Features } from './features.js';
 import { checkFlowSettings, type FlowSettings } from './flow.js';
 import type { RoleRule } from './metrics.js';
 import type { MidBudget, MidTarget } from './midcareer.js';
+import { type Change, memoryCell, updateCell, type VersionedCell } from './versioned.js';
 
 export interface ClientSettings {
   /** 年度（"2026" など）ごとの目標 */
@@ -20,20 +21,35 @@ export interface ClientSettings {
   features?: Features;
   updatedAt?: string;
   updatedBy?: string;
+  /**
+   * 部分ごとの版の番号（"targets:2026"・"budget:2026"・"flow"・"features"）。保存するたびに1増える。
+   * 画面は開いたときの番号を送り、その間にほかの人が同じ部分を保存していたら上書きせずに知らせる
+   */
+  revs?: Record<string, number>;
 }
 
 export interface SettingsStore {
-  /** 会社ごとの設定をまとめて読む */
+  /** 会社ごとの設定をまとめて読む（表示用。少し前の内容のこともある） */
   all(clientIds: string[]): Promise<Record<string, ClientSettings>>;
-  save(clientId: string, s: ClientSettings): Promise<void>;
+  /** 保存用の入れ物（版の番号つき。保存の直前に必ず最新を読む） */
+  cell(clientId: string): VersionedCell<ClientSettings | null>;
 }
 
 export function memorySettingsStore(initial: Record<string, ClientSettings> = {}): SettingsStore {
-  const map: Record<string, ClientSettings> = { ...initial };
-  return {
-    all: async (ids) => Object.fromEntries(ids.filter((id) => map[id]).map((id) => [id, map[id]])),
-    save: async (id, s) => void (map[id] = s),
+  const cells = new Map<string, ReturnType<typeof memoryCell<ClientSettings | null>>>();
+  const cellOf = (id: string) => {
+    if (!cells.has(id)) cells.set(id, memoryCell<ClientSettings | null>(initial[id] ?? null));
+    return cells.get(id)!;
   };
+  return {
+    all: async (ids) => Object.fromEntries(ids.map((id) => [id, cellOf(id).peek()] as const).filter((x): x is [string, ClientSettings] => !!x[1])),
+    cell: cellOf,
+  };
+}
+
+/** 設定の部分の名前（版の番号の見出し） */
+export function revKey(section: string, fy?: string): string {
+  return section === 'targets' || section === 'budget' ? `${section}:${fy}` : section;
 }
 
 const FY = /^\d{4}$/;
@@ -92,7 +108,8 @@ const deny = (error: string, status = 403): Result => ({ status, body: { error }
 /**
  * 設定の読み書き。
  * GET settings?client= … その会社の保存済みの設定（費用を見られない権限には予算を返さない）
- * POST settings {client, section: 'features'|'targets'|'budget'|'flow', fy?, value} … 設定を変える権限（自社担当・編集者）だけ。value が null なら消す
+ * POST settings {client, section: 'features'|'targets'|'budget'|'flow', fy?, value, baseRev?} … 設定を変える権限（自社担当・編集者）だけ。value が null なら消す。
+ *   baseRev（画面を開いたときのその部分の版の番号）が今と違えば、上書きせずに 409 と最新の設定を返す
  */
 export async function handleSettings(
   viewer: Viewer,
@@ -105,47 +122,64 @@ export async function handleSettings(
 ): Promise<Result> {
   if (!role) return deny('権限が設定されていません');
   if (!clientId || !data.clients()[clientId]) return deny('この会社のデータを見る権限がありません');
-  const current = (await store.all([clientId]))[clientId] ?? {};
-  const view = (s: ClientSettings) => ({
-    status: 200,
-    body: { settings: role.canSeeCost ? s : { ...s, budget: undefined }, canEdit: !!role.canEditSettings },
+  const view = (s: ClientSettings, status = 200, error?: string) => ({
+    status,
+    body: { ...(error ? { error } : {}), settings: role.canSeeCost ? s : { ...s, budget: undefined }, canEdit: !!role.canEditSettings },
   });
-  if (method === 'GET') return view(current);
+  if (method === 'GET') return view((await store.cell(clientId).read()).value ?? {});
   if (method !== 'POST') return deny('使えない操作です', 405);
   if (!role.canEditSettings) return deny('設定を変える権限がありません');
   const b = (body ?? {}) as Record<string, unknown>;
   const section = b.section;
-  const next: ClientSettings = { ...current };
+  const fy = typeof b.fy === 'string' ? b.fy : '';
+  // 入力の形は、置き場を読む前に確かめる
+  let value: unknown = null;
   if (section === 'features') {
-    if (b.value === null) delete next.features;
-    else {
+    if (b.value !== null) {
       const f = checkFeatures(b.value);
       if (typeof f === 'string') return deny(f, 400);
-      next.features = f;
+      value = f;
     }
   } else if (section === 'flow') {
-    if (b.value === null) delete next.flow;
-    else {
+    if (b.value !== null) {
       const f = checkFlowSettings(b.value);
       if (typeof f === 'string') return deny(f, 400);
-      next.flow = f;
+      value = f;
     }
   } else if (section === 'targets' || section === 'budget') {
-    const fy = typeof b.fy === 'string' ? b.fy : '';
     if (!FY.test(fy)) return deny('年度を指定してください', 400);
     if (section === 'budget' && !role.canSeeCost) return deny('予算を変える権限がありません');
-    const map = { ...(next[section] ?? {}) } as Record<string, unknown>;
-    if (b.value === null) delete map[fy];
-    else {
+    if (b.value !== null) {
       const v = section === 'targets' ? checkTarget(b.value) : checkBudget(b.value);
       if (typeof v === 'string') return deny(v, 400);
-      map[fy] = v;
+      value = v;
     }
-    (next as Record<string, unknown>)[section] = map;
   } else return deny('変える設定の種類が正しくありません', 400);
-  next.updatedAt = new Date().toISOString();
-  next.updatedBy = viewer.email;
-  await store.save(clientId, next);
-  console.log(JSON.stringify({ type: 'settings_saved', by: viewer.email, clientId, section, fy: b.fy ?? null }));
-  return view(next);
+  const key = revKey(section, fy);
+  const baseRev = typeof b.baseRev === 'number' ? b.baseRev : undefined;
+
+  type Out = { conflict: boolean; settings: ClientSettings };
+  const out = await updateCell(store.cell(clientId), (current): Change<ClientSettings | null, Out> => {
+    const cur = current ?? {};
+    const rev = cur.revs?.[key] ?? 0;
+    // 画面を開いてから、ほかの人が同じ部分を保存していたら上書きしない
+    if (baseRev !== undefined && baseRev !== rev) return { out: { conflict: true, settings: cur } };
+    const next: ClientSettings = { ...cur };
+    if (section === 'features' || section === 'flow') {
+      if (value === null) delete next[section];
+      else (next as Record<string, unknown>)[section] = value;
+    } else {
+      const map = { ...(next[section] ?? {}) } as Record<string, unknown>;
+      if (value === null) delete map[fy];
+      else map[fy] = value;
+      (next as Record<string, unknown>)[section] = map;
+    }
+    next.revs = { ...(cur.revs ?? {}), [key]: rev + 1 };
+    next.updatedAt = new Date().toISOString();
+    next.updatedBy = viewer.email;
+    return { value: next, out: { conflict: false, settings: next } };
+  });
+  if (out.conflict) return view(out.settings, 409, 'ほかの人が先にこの設定を保存しました。最新の内容を読み込んでから、もう一度直してください');
+  console.log(JSON.stringify({ type: 'settings_saved', by: viewer.email, clientId, section, fy: fy || null }));
+  return view(out.settings);
 }

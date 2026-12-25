@@ -17,6 +17,7 @@
 ```
 
 - **1社だけ**：環境変数 `ONLY_CLIENT=donuts-mid` で、自社担当がログインしても DONUTS様しか扱わない。会社の切り替えメニューも出ない。置き場も会社ごとなので、ほかの会社のデータはそもそも無い
+- **同時に保存しても消えない**：画面から保存する設定（`settings-<会社ID>.json`）と閲覧者の一覧（`users.json`）は、置き場の版の番号（世代）を確かめてから書く。2人が同時に別の部分を保存すれば両方残り、同じ部分を保存したときは後の人に「ほかの人が先に保存しました」と出る（`api/src/versioned.ts`、環境変数 `PRIVATE_BUCKET`）
 - **読み直し**：置き場のファイルが変わると、5分以内に読み直す（取り込んだら置き場に入れるだけ）
 - **止まらない工夫は不要**：Cloudflare 無料プランのような「1回10ミリ秒」の上限は無い。データはサーバーのメモリに持つ
 - **費用の守り**：同時に動く台数は最大2台。誰も見ていなければ0台（最初の表示に数秒かかる）。予算アラートも設定する
@@ -56,6 +57,12 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 # 実データの置き場（東京・非公開）
 gcloud storage buckets create gs://az-bi-dnt-private --location asia-northeast1 \
   --uniform-bucket-level-access --public-access-prevention
+# 上書きされた古い版を残す（画面からの保存を誤って消しても、前の版に戻せる）。古い版は90日で消す
+gcloud storage buckets update gs://az-bi-dnt-private --versioning
+cat > lifecycle.json <<'JSON'
+{ "rule": [ { "action": { "type": "Delete" }, "condition": { "daysSinceNoncurrentTime": 90 } } ] }
+JSON
+gcloud storage buckets update gs://az-bi-dnt-private --lifecycle-file=lifecycle.json
 
 # 動かす用・公開用のアカウント
 gcloud iam service-accounts create bi-runtime --display-name "採用BI 実行用"
@@ -129,6 +136,8 @@ gcloud storage cp donuts-mid.json donuts-mid-fy*.json gs://az-bi-dnt-private/
 3. GitHub の変数を `_XXX` の名前で3つ入れる
 
 ## ふだんの運用
+
+- 設定を誤って消したときは、Cloud Storage の画面で `az-bi-dnt-private` を開き、ファイルの「バージョン履歴」から前の版に戻す（手順3で古い版を残す設定にしている）
 
 - 取り込みのたびに、書き出されたファイル（目次と今年度、4〜6月は前年度も）を置き場に入れる
 - ログインを無効にすると、すぐ見られなくなる（Cloudflare 版と違い、最大1時間待たない）

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { apiSend, type FeatureCatalog, type Features } from '../api';
+import { saveSettings, type FeatureCatalog, type Features } from '../api';
 import '../flow/flow.css';
 import './features.css';
+import { useSettingsRev } from '../useSettingsRev';
 
 /**
  * BIの型：ATSデータだけの基本の型に、機能の範囲（KPI比較 → 予算管理）とオプション（偏差値）を足していく。
@@ -47,6 +48,7 @@ export default function FeaturePanel(p: {
   onSaved: (f: Features) => void;
 }) {
   const [f, setF] = useState<Features>(p.features);
+  const rev = useSettingsRev(p.clientId, 'features');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const idx = p.catalog.ranges.findIndex((r) => r.key === f.range);
@@ -64,7 +66,7 @@ export default function FeaturePanel(p: {
     setBusy(true);
     setError('');
     try {
-      await apiSend('POST', '/api/settings', { client: p.clientId, section: 'features', value: f });
+      await saveSettings(p.clientId, 'features', f, { baseRev: rev.current });
       p.onSaved(f);
     } catch (e) {
       setError((e as Error).message);

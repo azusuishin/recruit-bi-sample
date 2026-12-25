@@ -103,3 +103,25 @@ export interface Leadtime {
   applyToAcceptDays: number;
   applyToAcceptDiff: number | null;
 }
+
+/**
+ * 画面から保存する設定（目標・予算・選考フローの数え方・機能の範囲）。
+ * 設定の画面を開いたときに、その部分の版の番号を読んでおき、保存するときに一緒に送る。
+ * その間にほかの人が同じ部分を保存していたら、サーバーは上書きせずに知らせる（409）。
+ */
+export type SettingsSection = 'features' | 'flow' | 'targets' | 'budget';
+
+const revKey = (section: SettingsSection, fy?: string) => (section === 'targets' || section === 'budget' ? `${section}:${fy}` : section);
+
+export async function settingsRev(clientId: string, section: SettingsSection, fy?: string): Promise<number | undefined> {
+  try {
+    const r = await api<{ settings: { revs?: Record<string, number> } }>(`/api/settings?client=${encodeURIComponent(clientId)}`);
+    return r.settings.revs?.[revKey(section, fy)] ?? 0;
+  } catch {
+    return undefined; // 読めなかったときは、版の確かめをせずに保存する（ほかの部分を消さないことは、サーバーが守る）
+  }
+}
+
+export async function saveSettings(clientId: string, section: SettingsSection, value: unknown, opts: { fy?: string; baseRev?: number } = {}) {
+  return apiSend('POST', '/api/settings', { client: clientId, section, value, ...(opts.fy ? { fy: opts.fy } : {}), ...(opts.baseRev !== undefined ? { baseRev: opts.baseRev } : {}) });
+}

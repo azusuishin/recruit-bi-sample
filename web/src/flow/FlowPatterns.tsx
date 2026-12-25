@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, apiSend } from '../api';
+import { api, saveSettings } from '../api';
+import { useSettingsRev } from '../useSettingsRev';
 import './flow.css';
 
 /** 選考フローのパターン（新卒・中途で共通）。数え方の設定画面とプレビューつき */
@@ -210,6 +211,7 @@ function FlowSettingsPanel(p: {
     return () => document.removeEventListener('keydown', esc);
   }, []);
 
+  const rev = useSettingsRev(p.clientId, 'flow');
   const toggle = (key: 'counted' | 'merge', name: string) =>
     setS((cur) => ({ ...cur, [key]: cur[key].includes(name) ? cur[key].filter((x) => x !== name) : [...cur[key], name] }));
   const names = kinds.map((k) => k.name);
@@ -224,7 +226,7 @@ function FlowSettingsPanel(p: {
   async function save(value: FlowSettings | null) {
     setSaving(true);
     try {
-      await apiSend('POST', '/api/settings', { client: p.clientId, section: 'flow', value });
+      await saveSettings(p.clientId, 'flow', value, { baseRev: rev.current });
       p.onSaved();
     } catch (e) {
       p.onError((e as Error).message);

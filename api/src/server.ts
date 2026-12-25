@@ -1,11 +1,12 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { createApp, loadPermissions, type VerifyToken } from './app.js';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { memoryUserStore, type UserEntry, type UserStore } from './core.js';
 import { jsonDataSource, onlyClient, reloadingDataSource } from './data.js';
 import { type ClientSettings, memorySettingsStore, type SettingsStore } from './settings.js';
+import { gcsCell, metadataToken, type VersionedCell } from './versioned.js';
+import { fileCell } from './versioned-file.js';
 
 // ローカルでは FIREBASE_AUTH_EMULATOR_HOST があればエミュレーターの証明を確かめる。
 // Cloud Run上では、同じプロジェクトのFirebase Authenticationを接続用パスワードなしで使う。
@@ -25,44 +26,54 @@ const verify: VerifyToken = async (token) => {
   };
 };
 
-/**
- * 置き場（Cloud Run では Cloud Storage をフォルダとしてつないだもの）のJSONを読み書きする。
- * 読むたびに置き場へ取りに行くと遅いので30秒だけ覚えておき、書いたらすぐ差し替える。
- */
-function jsonFile<T>(file: string, empty: T) {
+const dir = process.env.PRIVATE_DATA_DIR;
+
+// 画面から保存するもの（閲覧者の一覧・会社の設定）は、版の番号つきの入れ物で読み書きする（同時に保存しても消えない。api/src/versioned.ts）
+// Cloud Run 版は PRIVATE_BUCKET（Cloud Storage の置き場の名前）があれば、置き場の版（世代）で確かめる。無ければ手元のファイルで確かめる
+const bucket = process.env.PRIVATE_BUCKET;
+const token = bucket ? metadataToken() : null;
+function cellFor<T>(name: string, empty: T): VersionedCell<T> {
+  if (bucket) return gcsCell<T>(bucket, name, empty, token!);
+  return fileCell<T>(path.join(dir!, name), empty);
+}
+/** 表示用の読み出しは30秒だけ覚えておく。保存したら覚えた内容を捨てる */
+function cachedRead<T>(cell: VersionedCell<T>): { read: () => Promise<T>; cell: VersionedCell<T> } {
   let cache: { at: number; value: T } | null = null;
   return {
-    read: (): T => {
+    read: async () => {
       if (cache && Date.now() - cache.at < 30_000) return cache.value;
-      const value = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as T) : empty;
+      const value = (await cell.read()).value;
       cache = { at: Date.now(), value };
       return value;
     },
-    write: (value: T) => {
-      writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
-      cache = { at: Date.now(), value };
+    cell: {
+      read: () => cell.read(),
+      write: async (v, ifVersion) => {
+        const ok = await cell.write(v, ifVersion);
+        if (ok) cache = { at: Date.now(), value: v };
+        return ok;
+      },
     },
   };
 }
 
-const dir = process.env.PRIVATE_DATA_DIR;
-
 // 画面から追加した閲覧者の一覧。実データと同じ置き場（GitHubに入らない）に保存する
-const usersFile = dir ? jsonFile<UserEntry[]>(path.join(dir, 'users.json'), []) : null;
-const users: UserStore = usersFile ? { list: async () => usersFile.read(), save: async (l) => usersFile.write(l) } : memoryUserStore();
+const usersCell = dir || bucket ? cachedRead(cellFor<UserEntry[]>('users.json', [])) : null;
+const users: UserStore = usersCell ? { list: usersCell.read, cell: () => usersCell.cell } : memoryUserStore();
 
 // 画面から保存した会社の設定（目標・予算・選考フローの数え方・機能の範囲）。同じ置き場に settings-<会社ID>.json で保存する
-const settingsFiles = new Map<string, ReturnType<typeof jsonFile<ClientSettings | null>>>();
-const settingsFile = (id: string) => {
-  if (!settingsFiles.has(id)) settingsFiles.set(id, jsonFile<ClientSettings | null>(path.join(dir!, `settings-${id}.json`), null));
-  return settingsFiles.get(id)!;
+const settingsCells = new Map<string, ReturnType<typeof cachedRead<ClientSettings | null>>>();
+const settingsCell = (id: string) => {
+  if (!settingsCells.has(id)) settingsCells.set(id, cachedRead(cellFor<ClientSettings | null>(`settings-${id}.json`, null)));
+  return settingsCells.get(id)!;
 };
-const settings: SettingsStore = dir
-  ? {
-      all: async (ids) => Object.fromEntries(ids.map((id) => [id, settingsFile(id).read()] as const).filter((x): x is [string, ClientSettings] => !!x[1])),
-      save: async (id, s) => settingsFile(id).write(s),
-    }
-  : memorySettingsStore();
+const settings: SettingsStore =
+  dir || bucket
+    ? {
+        all: async (ids) => Object.fromEntries((await Promise.all(ids.map(async (id) => [id, await settingsCell(id).read()] as const))).filter((x): x is [string, ClientSettings] => !!x[1])),
+        cell: (id) => settingsCell(id).cell,
+      }
+    : memorySettingsStore();
 
 // データ：置き場のファイルが変わったら数分で読み直す。ONLY_CLIENT があれば、その1社だけを扱う（会社ごとの公開先）
 const onlyClientId = process.env.ONLY_CLIENT;

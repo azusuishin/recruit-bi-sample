@@ -18,6 +18,7 @@ import { buildDataSource, type DataSource, yearPartKeys } from '../../api/src/da
 import { type ClientSettings, handleSettings, type SettingsStore } from '../../api/src/settings';
 import type { MidFormula } from '../../api/src/midcareer';
 import type { Formula } from '../../api/src/selection';
+import type { VersionedCell } from '../../api/src/versioned';
 
 interface Env {
   ASSETS: Fetcher;
@@ -50,9 +51,33 @@ async function verify(token: string, projectId: string): Promise<TokenInfo> {
   };
 }
 
+/**
+ * KV のファイルを、版の番号つきの入れ物として扱う。版の番号は KV の「メタデータ」に入れる（中身の形は変えない）。
+ * KV には「版が同じなら書く」が無いので、書く直前に読み直して確かめる。ほぼ同時（1秒以内）の保存はすり抜けることがある（api/src/versioned.ts）
+ */
+function kvCell<T>(env: Env, key: string, empty: T, onWrite: (v: T) => void): VersionedCell<T> {
+  const read = async () => {
+    if (!env.PRIVATE) return { value: empty, version: '0' };
+    const r = await env.PRIVATE.getWithMetadata<T, { rev?: number }>(key, { type: 'json', cacheTtl: 60 });
+    if (r.value === null) return { value: empty, version: '0' };
+    return { value: r.value as T, version: String(r.metadata?.rev ?? 1) };
+  };
+  return {
+    read,
+    async write(value, ifVersion) {
+      if (!env.PRIVATE) throw new Error('保存先がありません');
+      if ((await read()).version !== ifVersion) return false;
+      await env.PRIVATE.put(key, JSON.stringify(value), { metadata: { rev: Number(ifVersion) + 1 } });
+      onWrite(value);
+      return true;
+    },
+  };
+}
+
 /** 画面から追加した閲覧者・編集者の一覧（KV の users.json）。同じ入り口の中では30秒だけ覚えておく */
 let usersCache: { at: number; list: UserEntry[] } | null = null;
 function kvUserStore(env: Env): UserStore {
+  const cell = kvCell<UserEntry[]>(env, 'users.json', [], (list) => (usersCache = { at: Date.now(), list }));
   return {
     async list() {
       if (usersCache && Date.now() - usersCache.at < 30_000) return usersCache.list;
@@ -60,11 +85,7 @@ function kvUserStore(env: Env): UserStore {
       usersCache = { at: Date.now(), list };
       return list;
     },
-    async save(list) {
-      if (!env.PRIVATE) throw new Error('保存先がありません');
-      await env.PRIVATE.put('users.json', JSON.stringify(list));
-      usersCache = { at: Date.now(), list };
-    },
+    cell: () => cell,
   };
 }
 
@@ -84,11 +105,7 @@ function kvSettingsStore(env: Env): SettingsStore {
       }
       return out;
     },
-    async save(id, s) {
-      if (!env.PRIVATE) throw new Error('保存先がありません');
-      await env.PRIVATE.put(`settings-${id}.json`, JSON.stringify(s));
-      settingsCache.set(id, { at: Date.now(), value: s });
-    },
+    cell: (id) => kvCell<ClientSettings | null>(env, `settings-${id}.json`, null, (value) => settingsCache.set(id, { at: Date.now(), value })),
   };
 }
 

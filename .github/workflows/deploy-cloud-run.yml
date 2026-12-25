@@ -73,7 +73,7 @@ jobs:
             --memory 1Gi --cpu 1 --min-instances 0 --max-instances 2 \
             --add-volume name=private,type=cloud-storage,bucket=${{ matrix.bucket }} \
             --add-volume-mount volume=private,mount-path=/mnt/private \
-            --set-env-vars PRIVATE_DATA_DIR=/mnt/private,ONLY_CLIENT=${{ matrix.client }},GOOGLE_CLOUD_PROJECT=${{ matrix.project }} \
+            --set-env-vars PRIVATE_DATA_DIR=/mnt/private,PRIVATE_BUCKET=${{ matrix.bucket }},ONLY_CLIENT=${{ matrix.client }},GOOGLE_CLOUD_PROJECT=${{ matrix.project }} \
             --quiet
       - name: 画面を作る
         if: steps.ready.outputs.ok == 'true'

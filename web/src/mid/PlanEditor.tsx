@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { apiSend } from '../api';
+import { saveSettings } from '../api';
+import { useSettingsRev } from '../useSettingsRev';
 import '../flow/flow.css';
 
 /** 目標（段階2）と予算（段階3）を、BIの画面から直接入力する。保存先は会社の設定（取り込み直しは要らない） */
@@ -52,8 +53,8 @@ function Modal(p: { title: string; note: string; children: ReactNode; foot: Reac
 
 const toNum = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(/[,，]/g, '')));
 
-async function save(clientId: string, section: 'targets' | 'budget', fy: number, value: unknown) {
-  await apiSend('POST', '/api/settings', { client: clientId, section, fy: String(fy), value });
+async function save(clientId: string, section: 'targets' | 'budget', fy: number, value: unknown, baseRev: number | undefined) {
+  await saveSettings(clientId, section, value, { fy: String(fy), baseRev });
 }
 
 function Foot(p: { busy: boolean; error: string; canDelete: boolean; onDelete: () => void; onClose: () => void; onSave: () => void; saveLabel: string }) {
@@ -84,6 +85,7 @@ function Foot(p: { busy: boolean; error: string; canDelete: boolean; onDelete: (
 export function TargetEditor(p: Common & { initial?: PlanTarget; depts: string[]; stages: StageOption[] }) {
   const start = Array.from(new Set([...Object.keys(p.initial?.byDept ?? {}), ...p.depts]));
   const [rows, setRows] = useState(start.map((dept) => ({ dept, n: p.initial?.byDept[dept] !== undefined ? String(p.initial.byDept[dept]) : '' })));
+  const rev = useSettingsRev(p.clientId, 'targets', String(p.fy));
   const [rates, setRates] = useState<Record<string, string>>(Object.fromEntries(Object.entries(p.initial?.stageRates ?? {}).map(([k, v]) => [k, String(v)])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -105,7 +107,7 @@ export function TargetEditor(p: Common & { initial?: PlanTarget; depts: string[]
       if (!Number.isFinite(x) || x <= 0 || x > 100) return setError('目標通過率は0より大きく100以下で入れてください');
       stageRates[k] = x;
     }
-    await run(() => save(p.clientId, 'targets', p.fy, { byDept, stageRates }));
+    await run(() => save(p.clientId, 'targets', p.fy, { byDept, stageRates }, rev.current));
   }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -124,7 +126,7 @@ export function TargetEditor(p: Common & { initial?: PlanTarget; depts: string[]
       title={`${p.fyLabel}の目標`}
       note="保存すると「目標との比較」がすぐ変わります。目標は事業部ごとの内定承諾の人数です。"
       onClose={p.onClose}
-      foot={<Foot busy={busy} error={error} canDelete={!!p.initial} onDelete={() => run(() => save(p.clientId, 'targets', p.fy, null))} onClose={p.onClose} onSave={onSave} saveLabel="目標を保存" />}
+      foot={<Foot busy={busy} error={error} canDelete={!!p.initial} onDelete={() => run(() => save(p.clientId, 'targets', p.fy, null, rev.current))} onClose={p.onClose} onSave={onSave} saveLabel="目標を保存" />}
     >
       <div className="plan-grid">
         <section>
@@ -209,6 +211,7 @@ const CATS = ['人材紹介', '求人掲載', 'スカウト', 'リファラル',
 
 export function BudgetEditor(p: Common & { initial?: PlanBudget; routes: string[]; stages: StageOption[] }) {
   const init = p.initial;
+  const rev = useSettingsRev(p.clientId, 'budget', String(p.fy));
   const [total, setTotal] = useState(init ? String(init.total) : '');
   const [media, setMedia] = useState((init?.media ?? []).map((m) => ({ ...m, cost: String(m.cost) })));
   const [others, setOthers] = useState((init?.others ?? []).map((o) => ({ ...o, cost: String(o.cost) })));
@@ -257,7 +260,7 @@ export function BudgetEditor(p: Common & { initial?: PlanBudget; routes: string[
         others: o.map((x) => ({ label: x.label.trim(), cost: toNum(x.cost), link: x.link || 'all' })),
         alloc,
         units: u.map((x) => ({ stage: x.stage, label: x.label.trim(), scope: x.scope, target: x.target.trim() ? toNum(x.target) : null, show: x.show })),
-      }),
+      }, rev.current),
     );
   }
 
@@ -266,7 +269,7 @@ export function BudgetEditor(p: Common & { initial?: PlanBudget; routes: string[
       title={`${p.fyLabel}の予算と費用`}
       note="金額は万円で入れます（単価の目標だけ円）。保存すると「予算」の画面がすぐ変わります。"
       onClose={p.onClose}
-      foot={<Foot busy={busy} error={error} canDelete={!!init} onDelete={() => run(() => save(p.clientId, 'budget', p.fy, null))} onClose={p.onClose} onSave={onSave} saveLabel="予算を保存" />}
+      foot={<Foot busy={busy} error={error} canDelete={!!init} onDelete={() => run(() => save(p.clientId, 'budget', p.fy, null, rev.current))} onClose={p.onClose} onSave={onSave} saveLabel="予算を保存" />}
     >
       <datalist id="plan-routes">
         {p.routes.map((r) => (

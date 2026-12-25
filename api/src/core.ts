@@ -2,6 +2,7 @@
  * APIの中身（どこで動かしても同じ）。Cloud Run（Express）とCloudflare Workersの両方から呼ぶ。
  * ここに「誰に・どの会社の・どの数字を返すか」の判断をまとめ、動かす場所ごとの差はログイン確認とデータの読み込みだけにする。
  */
+import { memoryCell, updateCell, type VersionedCell } from './versioned.js';
 import type { DataSource } from './data-core.js';
 import { allows, FEATURE_CATALOG, featuresOf, hasOption } from './features.js';
 import { METRICS, type RoleRule } from './metrics.js';
@@ -45,8 +46,10 @@ export interface UserEntry {
   addedAt: string;
 }
 export interface UserStore {
+  /** ログインのたびに使う一覧（少し前の内容のこともある） */
   list(): Promise<UserEntry[]>;
-  save(list: UserEntry[]): Promise<void>;
+  /** 追加・削除用の入れ物（版の番号つき。2人が同時に追加しても、両方残る） */
+  cell(): VersionedCell<UserEntry[]>;
 }
 
 /**
@@ -77,8 +80,8 @@ export function mailTrusted(t: TokenInfo): boolean {
 
 /** メモリに持つ一覧（テスト・ローカル用） */
 export function memoryUserStore(initial: UserEntry[] = []): UserStore {
-  let list = [...initial];
-  return { list: async () => list, save: async (l) => void (list = [...l]) };
+  const cell = memoryCell<UserEntry[]>([...initial]);
+  return { list: async () => cell.peek(), cell: () => cell };
 }
 
 export interface Permissions {
@@ -334,7 +337,7 @@ export async function handleUsers(
 ): Promise<ApiResult> {
   const role = perms.roles[viewer.role];
   if (!role?.canManageUsers) return deny('閲覧者を管理する権限がありません');
-  const list = await store.list();
+  const list = (await store.cell().read()).value;
   const roles = Object.entries(perms.roles).map(([key, r]) => ({ key, label: r.label, allClients: !!r.allClients }));
   const clients = Object.entries(data.clients()).map(([id, c]) => ({ id, name: c.name }));
   const view = (l: UserEntry[]) => ({ status: 200, body: { users: [...l].sort((a, b) => a.email.localeCompare(b.email)), roles, clients } });
@@ -364,8 +367,11 @@ export async function handleUsers(
     }
     if (!rule.allClients && (!clientId || !data.clients()[clientId])) return deny('会社を選んでください', 400);
     const entry: UserEntry = { email, role: r, ...(rule.allClients ? {} : { clientId }), addedBy: viewer.email, addedAt: new Date().toISOString() };
-    const next = [...list.filter((u) => u.email !== email), entry];
-    await store.save(next);
+    // 最新の一覧に、この1件だけを足す（同時にほかの人が足した分は消さない）
+    const next = await updateCell(store.cell(), (cur) => {
+      const v = [...cur.filter((u) => u.email !== email), entry];
+      return { value: v, out: v };
+    });
     console.log(JSON.stringify({ type: isDomainEntry(email) ? 'domain_added' : 'user_added', by: viewer.email, email, role: r, clientId, ...(isDomainEntry(email) && rule.allClients ? { allClients: true } : {}) }));
     return view(next);
   }
@@ -373,9 +379,12 @@ export async function handleUsers(
   if (method === 'DELETE') {
     const email = typeof query.email === 'string' ? query.email.toLowerCase() : '';
     if (email === viewer.email.toLowerCase()) return deny('自分自身は削除できません', 400);
-    const next = list.filter((u) => u.email !== email);
-    if (next.length === list.length) return deny('その閲覧者は見つかりません', 404);
-    await store.save(next);
+    // 最新の一覧から、この1件だけを消す
+    const next = await updateCell(store.cell(), (cur) => {
+      const v = cur.filter((u) => u.email !== email);
+      return v.length === cur.length ? { out: null } : { value: v, out: v };
+    });
+    if (!next) return deny('その閲覧者は見つかりません', 404);
     console.log(JSON.stringify({ type: 'user_removed', by: viewer.email, email }));
     return view(next);
   }
