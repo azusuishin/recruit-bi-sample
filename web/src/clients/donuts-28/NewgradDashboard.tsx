@@ -10,7 +10,7 @@ import FlowPatterns from '../../flow/FlowPatterns';
 import MultiSelect from '../../selection/MultiSelect';
 import PeriodPicker from '../../selection/PeriodPicker';
 import UsersPage from '../../selection/UsersPage';
-import { JobsPage, MonthlyPage, OverviewPage, RoutesPage, StudentsPage } from './pages';
+import { JobsPage, MonthlyPage, OverviewPage, PersonsPage, RoutesPage, StudentsPage } from './pages';
 import { useMetric } from './parts';
 import type { Kind, NgOptions, RateMode } from './types';
 import './ng.css';
@@ -21,6 +21,7 @@ const PAGES = [
   { hash: 'routes', label: '経路別', metric: 'ngRoutes' },
   { hash: 'jobs', label: '職種別', metric: 'ngJobs' },
   { hash: 'students', label: '学生別', metric: 'ngStudents' },
+  { hash: 'persons', label: '面接官別', metric: 'ngPerson' },
   { hash: 'flow', label: '選考フローのパターン', metric: 'ngFlow' },
   { hash: 'users', label: 'ユーザー管理', metric: '' },
 ] as const;
@@ -59,7 +60,7 @@ export default function NewgradDashboard({ me }: { me: Me }) {
   const pages = PAGES.filter((p) => (p.hash === 'users' ? !!me.canManageUsers : me.metrics.includes(p.metric)));
   const current = pages.find((p) => p.hash === page) ?? pages[0];
   const analysis = current.hash !== 'users';
-  const staged = analysis && current.hash !== 'flow';
+  const staged = analysis && current.hash !== 'flow' && current.hash !== 'persons';
 
   // 開いているまとまりは細かい段階をすべて、閉じているまとまりは主な段階だけを出す
   const stages = useMemo(() => opts?.stages.filter((s) => open.has(s.phase) || opts.mainStages.includes(s.key)).map((s) => s.key) ?? [], [opts, open]);
@@ -192,6 +193,7 @@ export default function NewgradDashboard({ me }: { me: Me }) {
           {opts && current.hash === 'routes' && <RoutesPage q={q} opts={opts} onError={setError} />}
           {opts && current.hash === 'jobs' && <JobsPage q={q} opts={opts} onError={setError} />}
           {opts && current.hash === 'students' && <StudentsPage q={q} opts={opts} onError={setError} />}
+          {opts && current.hash === 'persons' && <PersonsPage q={base} opts={opts} onError={setError} />}
           {current.hash === 'flow' && (
             <div className="ng-sec">
               <FlowPatterns metric="ngFlow" q={base} clientId={client.id} canEdit={!!me.canEditSettings} onError={setError} tone="sel" />

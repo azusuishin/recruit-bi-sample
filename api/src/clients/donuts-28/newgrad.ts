@@ -21,6 +21,8 @@ export interface NgStep {
   t?: string;
   /** 通過／不合格／辞退。無ければ選考中 */
   r?: 'pass' | 'fail' | 'decline';
+  /** 面接官の名前（面接のステップだけ）。面接官別のページ（上長以上）でだけ使う */
+  by?: string[];
 }
 
 /** 1人×1求人。氏名・連絡先・住所は持たない。p は同じ人をまとめる鍵（元の値に戻せない形） */
@@ -542,6 +544,35 @@ export const NG_METRICS: Record<string, (c: Ctx) => unknown> = {
       schoolCount: schools.length,
       total: groupOf('総計', people, q),
     };
+  },
+
+  /**
+   * 面接官別（実名。上長以上だけ：permissions.json）。
+   * 担当＝その面接のステップに名前がある人。合格率は、参加して結果が出た人だけで割る（1人の面接に2人いれば、両方に数える）
+   */
+  ngPerson: ({ p, q }) => {
+    const people = select(p, q).filter((x) => !x.row.pool);
+    const roles = new Map(Object.entries(p.data.rules?.steps ?? p.data.formula.steps).map(([k, v]) => [normStep(k), v]));
+    const table = (k: (typeof INTERVIEWS)[number]) => {
+      const m = new Map<string, NgPerson[]>();
+      let noName = 0;
+      for (const x of people) {
+        const mine = x.row.steps.filter((s) => roles.get(normStep(s.n)) === k);
+        if (!mine.length) continue;
+        const names = new Set(mine.flatMap((s) => s.by ?? []));
+        if (!names.size) noName++;
+        for (const n of names) m.set(n, [...(m.get(n) ?? []), x]);
+      }
+      const line = (label: string, l: NgPerson[]) => {
+        const n = (f: (x: NgPerson) => boolean) => l.filter(f).length;
+        const attend = n((x) => x.at[`${k}Attend`] !== undefined);
+        const pass = n((x) => x.at[`${k}Pass`] !== undefined);
+        const waiting = n((x) => x.wait === `${k}Result`);
+        return { label, assigned: l.length, attend, pass, waiting, rate: { num: pass, den: attend - waiting, v: pct(pass, attend - waiting) }, offer: n((x) => x.at.offer !== undefined), accept: n((x) => x.at.accept !== undefined) };
+      };
+      return { key: k, label: PHASES.find((x) => x.key === k)!.label, noName, rows: [...m].sort(bySize).map(([n, l]) => line(n, l)), total: line('総計', people.filter((x) => x.row.steps.some((s) => roles.get(normStep(s.n)) === k))) };
+    };
+    return { stages: INTERVIEWS.map(table).filter((t) => t.total.assigned > 0) };
   },
 
   /** 選考フローのパターン */

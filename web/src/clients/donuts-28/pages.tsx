@@ -2,9 +2,9 @@ import type { EChartsOption } from 'echarts';
 import { useMemo } from 'react';
 import Chart from '../../Chart';
 import CountUp from '../../CountUp';
-import { num, Skeleton, ym } from '../../selection/parts';
+import { num, pct, Skeleton, ym } from '../../selection/parts';
 import { FlowStrip, Section, StageTables, useMetric } from './parts';
-import type { NgJobs, NgOptions, NgOverview, NgStudents, NgTable } from './types';
+import type { NgJobs, NgOptions, NgOverview, NgPersons, NgStudents, NgTable, PersonLine } from './types';
 
 const NAVY = '#0B2F6E';
 // 経路の色：隣どうしの明るさが大きく変わる順に並べる
@@ -227,6 +227,59 @@ export function JobsPage({ q, opts, onError }: PageProps) {
           <StageTables first="拠点" stages={d.stages} groups={d.areas} total={d.total} small={opts.smallRate} />
         </Section>
       )}
+    </>
+  );
+}
+
+/* ---------- 面接官別（上長以上） ---------- */
+export function PersonsPage({ q, opts, onError }: PageProps) {
+  const d = useMetric<NgPersons>('ngPerson', q, onError);
+  if (!d) return <Skeleton height={520} />;
+  if (!d.stages.length) return <div className="ng-card ng-empty ng-sec">条件に合う面接がありません</div>;
+  const line = (r: PersonLine, total?: boolean) => {
+    const small = r.rate.den < opts.smallRate;
+    return (
+      <tr key={r.label} className={total ? 'total' : ''}>
+        <th>{r.label}</th>
+        <td className="n">{num(r.assigned)}</td>
+        <td className="n">{num(r.attend)}</td>
+        <td className="n">{num(r.waiting)}</td>
+        <td className="n">{num(r.pass)}</td>
+        <td className="n">
+          <span className={small ? 'ng-small' : ''}>{pct(r.rate.v)}</span> <small>{num(r.rate.num)}/{num(r.rate.den)}</small>
+        </td>
+        <td className="n">{num(r.offer)}</td>
+        <td className="n">{num(r.accept)}</td>
+      </tr>
+    );
+  };
+  return (
+    <>
+      {d.stages.map((s) => (
+        <Section key={s.key} title={s.label}>
+          <div className="ng-card ng-tbl plain">
+            <table>
+              <thead>
+                <tr>
+                  <th>面接官</th>
+                  <th className="n">担当</th>
+                  <th className="n">参加</th>
+                  <th className="n">結果待ち</th>
+                  <th className="n">合格</th>
+                  <th className="n">合格率</th>
+                  <th className="n">うち内定</th>
+                  <th className="n">うち内定承諾</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.rows.map((r) => line(r))}
+                {line(s.total, true)}
+              </tbody>
+            </table>
+          </div>
+          {s.noName > 0 && <p className="ng-note">面接官の名前が入っていない人が {num(s.noName)}人います（総計にだけ入れています）。</p>}
+        </Section>
+      ))}
     </>
   );
 }

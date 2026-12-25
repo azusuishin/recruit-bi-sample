@@ -103,6 +103,17 @@ test('イベント案内などの求人は母集団だけに数え、選考の�
   assert.deepEqual(o.flow.stages[1].rate, { num: 1, den: 1, v: 100 });
 });
 
+test('面接官別：合格率は参加して結果が出た人だけで割る。2人で担当した面接は両方に数え、総計は人数で数える', () => {
+  const at = (r: NgStep['r'], by: string[], d = '2026-12-01') => row([...doc, { n: '★１次面接', d, r, by }]);
+  const t = run('ngPerson', [at('pass', ['あ', 'い']), at('fail', ['あ']), at('decline', ['あ']), at(undefined, ['あ']), at(undefined, ['あ'], '2026-12-30'), at('pass', [])]).stages[0];
+  const a = t.rows.find((x: any) => x.label === 'あ');
+  assert.deepEqual([a.assigned, a.attend, a.pass, a.waiting], [5, 3, 1, 1]);
+  assert.deepEqual(a.rate, { num: 1, den: 2, v: 50 });
+  assert.equal(t.rows.find((x: any) => x.label === 'い').assigned, 1);
+  assert.equal(t.total.assigned, 6);
+  assert.equal(t.noName, 1);
+});
+
 test('取り込んだデータに設定シートの内容があれば、そちらで段階を決める', () => {
   const rows = [row([{ n: '特別選考', d: '2026-12-01', r: 'pass' }])];
   assert.equal(prep(rows).people.main[0].at.firstPass, undefined);
@@ -128,6 +139,7 @@ test('架空データ：どの段階も後ろほど人数が減り、率は0〜1
 
 const viewers: Record<string, Viewer> = {
   staff: { uid: 'n1', email: 'hr@donuts.test', role: 'staff', clientId: 'donuts-28' },
+  manager: { uid: 'n3', email: 'boss@donuts.test', role: 'manager', clientId: 'donuts-28' },
   mid: { uid: 'n2', email: 'mid@donuts.test', role: 'manager', clientId: 'donuts-mid' },
 };
 test('API：新卒の担当は新卒だけ、中途の担当は新卒を見られない。個人が分かる値は返さない', async () => {
@@ -149,10 +161,14 @@ test('API：新卒の担当は新卒だけ、中途の担当は新卒を見ら�
     for (const m of Object.keys(NG_METRICS)) {
       assert.equal((await get(`metrics/${m}?client=donuts-28`)).status, 401);
       const r = await get(`metrics/${m}?client=donuts-28`, 'staff');
-      assert.equal(r.status, 200, m);
+      assert.equal(r.status, m === 'ngPerson' ? 403 : 200, m);
+      assert.ok(!r.text.includes('面接官A'), `${m} で採用担当に面接官の名前が出ない`);
       assert.ok(!/"s\d+"/.test(r.text), `${m} に個人の鍵が出ない`);
       assert.equal((await get(`metrics/${m}?client=donuts-28`, 'mid')).status, 403);
     }
+    const person = await get('metrics/ngPerson?client=donuts-28', 'manager');
+    assert.equal(person.status, 200);
+    assert.ok(person.text.includes('面接官A'), '上長には実名で出す');
     assert.equal((await get('metrics/midOverview?client=donuts-mid', 'staff')).status, 403);
     assert.equal((await get('metrics/progress?client=genetec-28', 'staff')).status, 403);
   } finally {

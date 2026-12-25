@@ -58,5 +58,18 @@ export interface NgTable {
   groups: Group[];
   total: Group;
 }
+export interface PersonLine {
+  label: string;
+  assigned: number;
+  attend: number;
+  pass: number;
+  waiting: number;
+  rate: Rate;
+  offer: number;
+  accept: number;
+}
+export interface NgPersons {
+  stages: { key: string; label: string; noName: number; rows: PersonLine[]; total: PersonLine }[];
+}
 export type NgJobs = NgTable & { areas: Group[] };
 export type NgStudents = NgTable & { schools: Group[]; schoolCount: number };

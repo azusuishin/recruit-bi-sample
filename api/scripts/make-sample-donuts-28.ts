@@ -51,6 +51,16 @@ const UNIVS: { group: string; w: number; n: number }[] = [
 ];
 const MONTHS: [string, number][] = [['2026-04', 38], ['2026-05', 62], ['2026-06', 118], ['2026-07', 150], ['2026-08', 132], ['2026-09', 116], ['2026-10', 172], ['2026-11', 158], ['2026-12', 92]];
 
+/** 段階ごとの面接官（架空） */
+const INTERVIEWERS: Record<string, [string, number][]> = {
+  '★１次面接': [['面接官A', 9], ['面接官B', 7], ['面接官C', 6], ['面接官D', 4], ['面接官E', 2]],
+  '★２次面接': [['面接官F', 3], ['面接官G', 2]],
+  最終面接: [['面接官H', 5], ['面接官I', 2]],
+};
+// 面接官は別の乱数で決める（ほかの数字を変えないため）
+let seed2 = 7;
+const rnd2 = () => (seed2 = (seed2 * 48271) % 2147483647) / 2147483647;
+
 let school = 0;
 const SCHOOLS = Object.fromEntries(UNIVS.map((u) => [u.group, Array.from({ length: u.n }, () => `架空${String(++school).padStart(2, '0')}大学`)]));
 
@@ -80,6 +90,11 @@ function build(i: number): NgRow {
       if (s.d > addDays(AS_OF, 16)) {
         delete s.d;
         return false;
+      }
+      const by = INTERVIEWERS[n];
+      if (by) {
+        let v = rnd2() * by.reduce((a, x) => a + x[1], 0);
+        s.by = [(by.find(([, w]) => (v -= w) <= 0) ?? by[0])[0]];
       }
       day = s.d;
     }
