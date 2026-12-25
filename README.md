@@ -66,6 +66,12 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 4. GitHub Actionsで、テストに合格したものだけを自動で公開する
 5. 確認会で合意をもらい、顧客に公開する
 
+## 会社ごとのタブのアイコン（favicon）
+
+- 画像は `web/public/favicons/<会社ID>.png`（正方形・背景は透明、64×64）
+- どのURLがどの会社かは `web/src/favicon.ts` の `SITE_CLIENT` に書く（会社ごとのURLを足したら1行足す）。画像を足したら `HAS_ICON` にも会社IDを足す
+- 一覧にないURL（手元など）では、1社だけを見る人がログインしたときに、その会社のアイコンを出す
+
 ## 設計書
 
 - [docs/genetec-28.md](docs/genetec-28.md)：ゼネテック様 28卒の全体像
