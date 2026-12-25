@@ -1,3 +1,4 @@
+import { type NgData, type NgFormula, type NgPrepared, prepareNewgrad } from './clients/donuts-28/newgrad.js';
 import type { Features } from './features.js';
 import { type MidData, type MidFormula, type MidPrepared, prepareMid } from './midcareer.js';
 import { type Formula, type Prepared, prepare, type SelectionData } from './selection.js';
@@ -21,8 +22,8 @@ export interface ClientData {
 export interface ClientInfo {
   name: string;
   hireTargetPerMonth?: number;
-  /** 'selection' は新卒の選考状況（候補者1人1行）から作る画面。'mid' は中途採用（選考ステップごとの日時と結果）の画面 */
-  dashboard?: 'monthly' | 'selection' | 'mid';
+  /** 'selection' は新卒の選考状況（候補者1人1行）から作る画面。'mid' は中途採用（選考ステップごとの日時と結果）の画面。'newgrad' はジョブカンの新卒（DONUTS様 28卒）の画面 */
+  dashboard?: 'monthly' | 'selection' | 'mid' | 'newgrad';
   /** selection のとき：計算式ファイル名（config/formulas/<formula>.json） */
   formula?: string;
   cohortLabel?: string;
@@ -42,6 +43,7 @@ export interface DataSource {
   client(clientId: string): ClientData | undefined;
   selection(clientId: string): Prepared | undefined;
   mid(clientId: string): MidPrepared | undefined;
+  newgrad(clientId: string): NgPrepared | undefined;
 }
 
 /** 年度ごとに分けて置いた候補者データ（案A）の名前：<会社ID>-fy<年度>.json */
@@ -73,7 +75,7 @@ export function joinYearParts(id: string, index: unknown, readPart: (key: string
 export function buildDataSource(
   raw: Record<string, unknown>,
   readClientFile: (id: string) => unknown,
-  readFormula: (name: string) => Formula | MidFormula,
+  readFormula: (name: string) => Formula | MidFormula | NgFormula,
   /** 年度ごとのファイル（<会社ID>-fy<年度>.json）を読む */
   readPart: (key: string) => unknown = () => undefined,
 ): DataSource {
@@ -81,6 +83,7 @@ export function buildDataSource(
   const cache: Record<string, ClientData> = {};
   const selections: Record<string, Prepared> = {};
   const mids: Record<string, MidPrepared> = {};
+  const newgrads: Record<string, NgPrepared> = {};
   for (const [id, v] of Object.entries(raw)) {
     if (id.startsWith('_')) continue;
     // 会社IDは英小文字・数字・ハイフンのみ（ファイル名に使うため）
@@ -91,6 +94,11 @@ export function buildDataSource(
       const body = joinYearParts(id, readClientFile(id), readPart) as Omit<MidData, 'formula'> | undefined;
       if (!body) continue;
       mids[id] = prepareMid({ ...body, formula: readFormula(info.formula) as MidFormula });
+    } else if (info.dashboard === 'newgrad') {
+      if (!info.formula || !/^[a-z0-9-]+$/.test(info.formula)) throw new Error(`計算式の指定が不正です: ${id}`);
+      const body = readClientFile(id) as Omit<NgData, 'formula'> | undefined;
+      if (!body) continue;
+      newgrads[id] = prepareNewgrad({ ...body, formula: readFormula(info.formula) as NgFormula });
     } else if (info.dashboard === 'selection') {
       if (!info.formula || !/^[a-z0-9-]+$/.test(info.formula)) throw new Error(`計算式の指定が不正です: ${id}`);
       const body = readClientFile(id) as Omit<SelectionData, 'formula' | 'cohortLabel'> | undefined;
@@ -103,5 +111,5 @@ export function buildDataSource(
     }
     clients[id] = info;
   }
-  return { clients: () => clients, client: (id) => cache[id], selection: (id) => selections[id], mid: (id) => mids[id] };
+  return { clients: () => clients, client: (id) => cache[id], selection: (id) => selections[id], mid: (id) => mids[id], newgrad: (id) => newgrads[id] };
 }

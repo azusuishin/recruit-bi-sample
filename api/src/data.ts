@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import type { NgFormula } from './clients/donuts-28/newgrad.js';
 import { buildDataSource, type DataSource } from './data-core.js';
 import type { MidFormula } from './midcareer.js';
 import type { Formula } from './selection.js';
@@ -20,7 +21,7 @@ export function jsonDataSource(
   return buildDataSource(
     read(pick('clients.json')),
     (id) => (existsSync(pick(`${id}.json`)) ? read(pick(`${id}.json`)) : undefined),
-    (name) => read(path.join(formulaDir, `${name}.json`)) as Formula | MidFormula,
+    (name) => read(path.join(formulaDir, `${name}.json`)) as Formula | MidFormula | NgFormula,
     (key) => (existsSync(pick(key)) ? read(pick(key)) : undefined),
   );
 }
@@ -38,6 +39,7 @@ export function onlyClient(ds: DataSource, clientId: string): DataSource {
     client: (id) => (id === clientId ? ds.client(id) : undefined),
     selection: (id) => (id === clientId ? ds.selection(id) : undefined),
     mid: (id) => (id === clientId ? ds.mid(id) : undefined),
+    newgrad: (id) => (id === clientId ? ds.newgrad(id) : undefined),
   };
 }
 
@@ -70,6 +72,7 @@ export function reloadingDataSource(make: () => DataSource, watchDir: string | u
     client: (id) => get().client(id),
     selection: (id) => get().selection(id),
     mid: (id) => get().mid(id),
+    newgrad: (id) => get().newgrad(id),
   };
 }
 

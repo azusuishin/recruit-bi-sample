@@ -1,0 +1,147 @@
+/* DONUTS様 28卒新卒の見た目。すべて .ng の中だけに効かせ、ゼネテック様（.sel）と中途（.mid）には影響させない。
+   白とグレーを地にして、青と青緑は要所だけ。注意は橙 */
+.sel.ng { --ng-line: #e2e6ec; --ng-ink: #111827; --ng-sub: #5b6474; --ng-teal: #0f766e; background: linear-gradient(90deg, #fff 219px, #e6e9ee 219px, #e6e9ee 220px, #f4f5f7 220px); }
+.ng .side nav a[aria-current='page'] { color: #0b5a6e; background: linear-gradient(90deg, #e3f3fd 0%, #dcf6f1 100%); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
+.ng .side nav a[aria-current='page']::before { width: 6px; height: 6px; border-radius: 50%; background: #14b8a6; box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.2); }
+.ng .side nav a[aria-current='page']::after { border-color: #14b8a6; }
+.ng .main { padding-bottom: 72px; }
+.ng button:focus-visible, .ng a:focus-visible, .ng select:focus-visible { outline: 2px solid #1a4a9c; outline-offset: 2px; }
+
+.ng-card { background: #fff; border: 1px solid #e2e6ec; border-radius: 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05); padding: 18px 20px; }
+.ng-sec { margin-top: 32px; min-width: 0; }
+.ng-sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 14px; }
+.ng-sec-head h2 { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; color: #111827; }
+.ng-sec-head h2::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #1a4a9c, #14b8a6); }
+.ng-note { margin: 10px 4px 0; font-size: 12px; color: #5b6474; }
+.ng-empty { padding: 36px; text-align: center; color: #5b6474; }
+.ng-stack { display: grid; gap: 14px; }
+
+/* 見方の切り替えと絞り込み */
+.ng-controls { margin-top: 16px; padding: 14px; position: relative; z-index: 4; display: grid; gap: 12px; }
+.ng-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; font-size: 12px; font-weight: 700; color: #5b6474; }
+.ng-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #eef1f5; }
+.ng-seg button { border: 0; background: none; padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; color: #5b6474; }
+.ng-seg button[aria-pressed='true'] { background: #fff; color: #0b2f6e; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.14); }
+.ng-mode { display: inline-flex; align-items: center; gap: 8px; }
+.ng-mode select { font: inherit; font-size: 13px; font-weight: 500; color: #111827; height: 34px; padding: 0 8px; border: 1px solid #d6dbe3; border-radius: 8px; background: #fff; max-width: 100%; }
+.ng-open { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ng-open button { border: 1px solid #d6dbe3; background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; color: #374151; }
+.ng-open button[aria-pressed='true'] { background: #e6f6f4; border-color: #7fd1c7; color: #0f766e; }
+.ng-open button.all { border-color: transparent; background: none; color: #1a4a9c; text-decoration: underline; padding: 5px 6px; }
+.ng-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.ng .ms-label { font-size: 10.5px; }
+.ng .ms-value { font-size: 12.5px; }
+
+/* 上段カード */
+.ng-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.ng-kpi { animation: ng-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ng-kpi:nth-child(2) { animation-delay: 0.07s; }
+.ng-kpi:nth-child(3) { animation-delay: 0.14s; }
+.ng-kpi:nth-child(4) { animation-delay: 0.21s; }
+.ng-kpi-label { font-size: 14px; font-weight: 700; color: #5b6474; }
+.ng-kpi-num { font-family: Inter, 'Noto Sans JP', sans-serif; font-size: 40px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; color: #111827; margin-top: 4px; }
+.ng-kpi-num span { font-size: 15px; color: #5b6474; margin-left: 4px; }
+.ng-kpi-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: #5b6474; margin-top: 6px; }
+.ng-kpi-sub b { padding: 3px 10px; border-radius: 999px; background: #eef1f5; font-size: 13px; }
+.ng-kpi-sub b.up { color: #15803d; background: #dcfce7; }
+
+/* 選考フロー */
+.ng-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: #5b6474; }
+.ng-legend i { width: 14px; height: 12px; border-radius: 4px; border: 1px solid #a9c1ef; background: #eff4ff; }
+.ng-legend i:not(:first-child) { margin-left: 12px; }
+.ng-legend i.before { border-color: #f5c29b; background: #fff4ea; }
+.ng-legend i.hi { border-radius: 999px; width: 20px; border-color: #8fd9cf; background: #e6f6f4; }
+.ng-flow { display: flex; gap: 6px; padding: 14px 12px 16px; container-type: inline-size; overflow-x: auto; }
+.ng-band { flex: 1 0 0; display: flex; flex-direction: column; }
+.ng-phase { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; border: 0; border-radius: 8px; padding: 6px 4px; background: #e9eef6; color: #0b2f6e; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.ng-band:nth-child(even) .ng-phase { background: #f1f3f6; }
+.ng-phase:not(:disabled):hover { background: #dbe6f7; }
+.ng-phase:disabled { cursor: default; }
+.ng-phase span { color: #0f766e; }
+.ng-band-stages { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1; }
+.ng-stage { text-align: center; padding: 12px 3px 0; border-right: 1px solid #eef1f5; display: grid; grid-template-rows: 30px 38px 42px auto; align-content: start; min-width: 0; }
+.ng-stage-label { font-size: clamp(10.5px, 1cqi, 11.5px); word-break: keep-all; font-weight: 700; line-height: 1.25; align-self: end; color: #374151; }
+.ng-flow .head-part { white-space: nowrap; }
+.ng-stage-num { font-family: Inter, 'Noto Sans JP', sans-serif; font-size: clamp(17px, 2cqi, 26px); font-weight: 700; font-variant-numeric: tabular-nums; align-self: center; color: #111827; }
+.ng-stage-rate { display: grid; justify-items: center; align-content: start; gap: 1px; }
+.ng-stage-rate small, .ng-tbl td small { font-family: Inter, sans-serif; font-size: 10.5px; color: #6b7484; font-variant-numeric: tabular-nums; }
+.ng-chip { display: inline-block; padding: 1px clamp(4px, 0.6cqi, 8px); white-space: nowrap; border-radius: 999px; background: #eef2ff; color: #1d4ed8; font-family: Inter, sans-serif; font-size: 12px; font-weight: 700; }
+.ng-chip.hi { background: #e6f6f4; color: #0f766e; }
+.ng-chip.small { background: #f1f3f6; color: #6b7484; font-weight: 500; }
+.ng-waits { display: grid; gap: 4px; padding: 8px 2px 0; align-content: start; }
+.ng-wait { word-break: keep-all; border: 1px solid #c4d5f7; background: #eff4ff; color: #1d4ed8; border-radius: 8px; padding: 3px 2px; display: grid; font-size: clamp(9.5px, 0.88cqi, 10.5px); font-weight: 700; line-height: 1.3; }
+.ng-wait b { font-family: Inter, sans-serif; font-size: 15px; }
+.ng-wait.before { border-color: #f7d2b4; background: #fff4ea; color: #b45309; }
+
+/* 表 */
+.ng-tbl { padding: 0; overflow-x: auto; }
+.ng-tbl table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ng-tbl thead th { background: #f7f8fa; color: #5b6474; font-size: 11.5px; font-weight: 700; text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e6ec; vertical-align: bottom; line-height: 1.3; }
+.ng-tbl .head-part { white-space: nowrap; }
+.ng-tbl.rates .head-part { white-space: normal; word-break: keep-all; }
+.ng-tbl.rates thead th { min-width: 76px; }
+.ng-tbl th:first-child { position: sticky; left: 0; z-index: 1; padding-left: 18px; width: 170px; min-width: 128px; }
+.ng-tbl tbody th { background: #fff; color: #111827; text-align: left; font-weight: 600; padding: 9px 8px; border-bottom: 1px solid #f0f2f5; white-space: nowrap; }
+.ng-tbl td { padding: 9px 10px; border-bottom: 1px solid #fff; white-space: nowrap; transition: background 0.4s ease; }
+.ng-tbl .n { text-align: right; font-family: Inter, 'Noto Sans JP', sans-serif; font-variant-numeric: tabular-nums; min-width: 58px; }
+.ng-tbl.rates td.n { padding: 5px 10px; }
+.ng-tbl.rates td small { display: block; }
+.ng-tbl tr.child th, .ng-tbl tr.child td { background: #fafbfc; font-weight: 400; border-bottom-color: #f0f2f5; }
+.ng-tbl tr.child th:first-child { padding-left: 42px; }
+.ng-tbl tr.total th, .ng-tbl tr.total td { background: #f7f8fa; font-weight: 700; border-top: 1px solid #d0d5dd; border-bottom: 0; }
+.ng-tbl.plain td { border-bottom: 1px solid #f0f2f5; }
+.ng-tbl .strong { font-weight: 700; }
+.ng-small { color: #8a93a3; font-weight: 400; }
+.ng-fold { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; color: inherit; }
+.ng-fold i { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: #e6f6f4; color: #0f766e; font-style: normal; font-size: 11px; font-weight: 700; }
+.ng-over { display: inline-block; padding: 2px 9px; border-radius: 8px; background: #ffedd5; color: #b45309; font-weight: 700; }
+
+/* 2つ並べる区画 */
+.ng-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 16px; }
+.ng-two > .ng-sec { display: flex; flex-direction: column; }
+.ng-two > .ng-sec > .ng-card { flex: 1; }
+.ng-ends { display: grid; align-content: start; gap: 14px; }
+.ng-ends-top { font-size: 13px; font-weight: 700; color: #5b6474; }
+.ng-ends-top b { font-family: Inter, sans-serif; font-size: 32px; font-weight: 800; color: #111827; margin: 0 2px 0 6px; }
+.ng-end { display: grid; grid-template-columns: 68px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; }
+.ng-end div { height: 10px; border-radius: 999px; background: #eef1f5; overflow: hidden; }
+.ng-end i { display: block; height: 100%; border-radius: 999px; background: #b8c0cc; transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ng-end i.e-選考中 { background: #1a4a9c; }
+.ng-end i.e-内定承諾 { background: #14b8a6; }
+.ng-end i.e-内定辞退 { background: #f0a35e; }
+.ng-end b { text-align: right; font-family: Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.ng-mini { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; color: #5b6474; font-weight: 700; }
+.ng-mini b { font-family: Inter, sans-serif; font-size: 26px; font-weight: 800; color: #111827; }
+.ng-mini span { font-size: 12px; margin-left: 6px; }
+.ng .up { color: #15803d; }
+.ng .down { color: #b45309; }
+.ng-routes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: 12px; }
+.ng-routes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 12.5px; }
+.ng-routes li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 46px; align-items: center; gap: 8px; }
+.ng-routes li i { width: 10px; height: 10px; border-radius: 3px; }
+.ng-routes li b, .ng-routes li small { font-family: Inter, sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+.ng-routes li small { color: #5b6474; }
+
+/* 選考フローのパターン（共通の部品）の枠を、この画面にそろえる */
+.ng .flow-card { border-radius: 18px; border-color: #e2e6ec; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05); overflow: hidden; }
+.ng .card { border-radius: 18px; }
+
+@keyframes ng-rise { from { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 1180px) {
+  .ng-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ng-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 980px) { .sel.ng { background: #f4f5f7; } .ng .main { padding-bottom: 72px; } }
+@media (max-width: 760px) {
+  .ng .head { flex-wrap: wrap; }
+  .ng-cards { gap: 10px; }
+  .ng-kpi { padding: 14px; }
+  .ng-kpi-num { font-size: 30px; }
+  .ng-stage { width: 74px; }
+  .ng-band { flex: 0 0 auto; }
+  .ng .side nav a { flex: none; }
+  .ng-tbl.plain th:first-child { min-width: 84px; width: 84px; padding-left: 14px; }
+  .ng-routes { grid-template-columns: minmax(0, 1fr); }
+  .ng-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .ng-kpi { animation: none; } .ng-end i, .ng-tbl td { transition: none; } }

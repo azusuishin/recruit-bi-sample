@@ -19,6 +19,7 @@ const users = [
   { email: 'editor@our-company.test', role: 'editor', clientId: undefined, name: '編集者' },
   { email: 'hr@donuts.test', role: 'manager', clientId: 'donuts-mid', name: 'DONUTS様（上長・架空）' },
   { email: 'staff@donuts.test', role: 'staff', clientId: 'donuts-mid', name: 'DONUTS様（採用担当・架空）' },
+  { email: 'hr@donuts-new.test', role: 'staff', clientId: 'donuts-28', name: 'DONUTS様 新卒（採用担当・架空）' },
   { email: 'hr@genetec.test', role: 'manager', clientId: 'genetec-28', name: 'ゼネテック様（上長・架空）' },
 ];
 

@@ -34,5 +34,13 @@
       ]
     }
   },
+  "donuts-28": {
+    "name": "株式会社DONUTS（サンプル）",
+    "dashboard": "newgrad",
+    "formula": "donuts-28",
+    "cohortLabel": "28卒",
+    "minCellSize": 0,
+    "_minCellSize": "母数5人未満の率は、伏せずに灰色で出すと決定（12/25 論点17）"
+  },
   "_features": "features：使う機能の初めの値。range は ats（ATSデータのみ）／kpi（＋KPI比較）／budget（＋予算管理）、options は deviation（偏差値）。画面（自社担当・編集者）から変えたものは settings-<会社ID>.json の方を使う"
 }

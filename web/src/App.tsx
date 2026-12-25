@@ -4,6 +4,7 @@ import { api, type Me } from './api';
 import Dashboard from './Dashboard';
 import { setViewerFavicon } from './favicon';
 import { auth } from './firebase';
+import NewgradDashboard from './clients/donuts-28/NewgradDashboard';
 import Login from './Login';
 import MidDashboard from './mid/MidDashboard';
 import SelectionDashboard from './selection/SelectionDashboard';
@@ -50,7 +51,7 @@ function Home() {
  */
 function Screens({ me }: { me: Me }) {
   const kinds = [...new Set(me.clients.map((c) => c.dashboard))].filter((k) => k !== 'monthly');
-  const [kind, setKind] = useState(() => (new URLSearchParams(window.location.search).get('screen') === 'mid' && kinds.includes('mid') ? 'mid' : kinds[0]));
+  const [kind, setKind] = useState(() => kinds.find((k) => k === new URLSearchParams(window.location.search).get('screen')) ?? kinds[0]);
   const switcher =
     kinds.length > 1 ? (
       <label className="screen-switch">
@@ -75,6 +76,13 @@ function Screens({ me }: { me: Me }) {
     return (
       <>
         <MidDashboard me={me} />
+        {switcher}
+      </>
+    );
+  if (kind === 'newgrad')
+    return (
+      <>
+        <NewgradDashboard me={me} />
         {switcher}
       </>
     );

@@ -79,6 +79,7 @@ http://localhost:5173 を開き、試し用のIDでログインします（パ�
 ## 設計書
 
 - [docs/genetec-28.md](docs/genetec-28.md)：ゼネテック様 28卒の全体像
+- [docs/donuts-28.md](docs/donuts-28.md)：DONUTS様 28卒新卒の画面・数え方・データの形
 - [docs/budget.md](docs/budget.md)：予算管理（設計・要件・仕様）
 - [docs/donuts-mid.md](docs/donuts-mid.md)：DONUTS様 中途採用（機能解放の3段階、ジョブカンの取り込み）
 

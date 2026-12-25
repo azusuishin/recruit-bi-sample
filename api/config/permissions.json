@@ -24,6 +24,13 @@
         "midTarget",
         "midFlow",
         "flowPatterns",
+        "ngOptions",
+        "ngOverview",
+        "ngMonthly",
+        "ngRoutes",
+        "ngJobs",
+        "ngStudents",
+        "ngFlow",
         "midEducation"
       ],
       "canSeeCost": false
@@ -54,6 +61,13 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
+        "ngOptions",
+        "ngOverview",
+        "ngMonthly",
+        "ngRoutes",
+        "ngJobs",
+        "ngStudents",
+        "ngFlow",
         "midEducation"
       ],
       "canSeeCost": true
@@ -84,6 +98,13 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
+        "ngOptions",
+        "ngOverview",
+        "ngMonthly",
+        "ngRoutes",
+        "ngJobs",
+        "ngStudents",
+        "ngFlow",
         "midEducation"
       ],
       "canSeeCost": true,
@@ -116,6 +137,13 @@
         "midBudget",
         "midFlow",
         "flowPatterns",
+        "ngOptions",
+        "ngOverview",
+        "ngMonthly",
+        "ngRoutes",
+        "ngJobs",
+        "ngStudents",
+        "ngFlow",
         "midEducation"
       ],
       "canSeeCost": true,
@@ -134,6 +162,7 @@
   ],
   "_internalDomains": "この会社ドメインのGoogleアカウント（メール確認済み）は、権限の印が無くても自社担当として扱う",
   "_面接官": "面接官別分析（評価者の名前が出る）は、顧客の上長以上と自社担当だけが見られる",
+  "_新卒DNT": "DONUTS様 28卒（dashboard: newgrad）の画面。ng で始まる指標は全員（個人の一覧・面接官名・紹介会社の担当者名は出さない）",
   "_中途": "中途採用（dashboard: mid）の画面。予算（midBudget）は費用を見られる権限だけ、担当者別（midPerson）は上長以上と自社担当だけ",
   "_設定": "canEditSettings：画面から目標・予算・選考フローの数え方を変えられる（自社担当・編集者）。顧客の権限は見るだけ",
   "_機能の範囲": "指標が使えるかは、権限に加えて会社ごとの機能の範囲（features.ts：ATSデータのみ→＋KPI比較→＋予算管理）とオプション（偏差値）でも決まる"
